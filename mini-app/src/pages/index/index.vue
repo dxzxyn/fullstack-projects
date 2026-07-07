@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
 import { onPullDownRefresh, onReachBottom, onShow } from '@dcloudio/uni-app'
-import { getRestaurantList } from '@/api/restaurant'
-import type { Restaurant, RestaurantQueryParams } from '@/types/restaurant'
+import { getRestaurantList, getDailyInspiration } from '@/api/restaurant'
+import type { Restaurant, RestaurantQueryParams, DailyInspirationResponse } from '@/types/restaurant'
 import {
   DISTRICT_OPTIONS,
   TYPE_OPTIONS,
@@ -32,6 +32,10 @@ const errorMsg = ref('')
 const userLocation = ref<{ lat: number; lng: number } | null>(null)
 const locationLoading = ref(false)
 const locationError = ref(false)
+
+// 每日轻食灵感推荐
+const dailyInspiration = ref<DailyInspirationResponse | null>(null)
+const dailyLoading = ref(false)
 
 // ===== 计算属性 =====
 const sortBy = computed(() => selectedSort.value.split(':')[0] as RestaurantQueryParams['sortBy'])
@@ -169,6 +173,25 @@ function goToDetail(id: string) {
   })
 }
 
+async function loadDailyInspiration() {
+  if (dailyLoading.value) return
+  dailyLoading.value = true
+  try {
+    const params: { lat?: number; lng?: number } = {}
+    const loc = userLocation.value
+    if (loc) {
+      params.lat = loc.lat
+      params.lng = loc.lng
+    }
+    dailyInspiration.value = await getDailyInspiration(params)
+  } catch {
+    // 推荐失败不阻断页面，静默忽略
+    dailyInspiration.value = null
+  } finally {
+    dailyLoading.value = false
+  }
+}
+
 function formatPrice(min: number, max: number) {
   return `¥${min}${max > min ? `~¥${max}` : ''}`
 }
@@ -197,6 +220,7 @@ function getUserLocation() {
   if (!userLocation.value) {
     userLocation.value = { lat: 23.0833, lng: 114.4167 }
     fetchList(true)
+    loadDailyInspiration()
   }
 
   // 微信开发者工具模拟器定位经常超时报错，且不影响功能；仅在真机（ios/android）获取真实定位
@@ -223,8 +247,9 @@ function getUserLocation() {
       }
       locationLoading.value = false
       locationError.value = false
-      // 获取到真实定位后重新加载列表计算距离
+      // 获取到真实定位后重新加载列表和每日推荐
       fetchList(true)
+      loadDailyInspiration()
     },
     fail: () => {
       locationError.value = true
@@ -249,6 +274,7 @@ onShow(() => {
 onPullDownRefresh(() => {
   refreshing.value = true
   fetchList(true)
+  loadDailyInspiration()
 })
 
 onReachBottom(() => {
@@ -304,6 +330,55 @@ onReachBottom(() => {
         </view>
       </view>
     </scroll-view>
+
+    <!-- 每日轻食灵感 -->
+    <view v-if="dailyInspiration && (dailyInspiration.discount || dailyInspiration.newShop)" class="daily-inspiration">
+      <view class="daily-header">
+        <text class="daily-title">每日轻食灵感</text>
+        <text class="daily-date">{{ dailyInspiration.date }}</text>
+      </view>
+      <scroll-view class="daily-scroll" :scroll-x="true" :enable-flex="true">
+        <view class="daily-card-list">
+          <view
+            v-if="dailyInspiration.discount"
+            class="daily-card discount-card"
+            @click="goToDetail(dailyInspiration.discount.restaurant.id)"
+          >
+            <view class="daily-badge discount-badge">今日特惠</view>
+            <image
+              v-if="dailyInspiration.discount.restaurant.cover"
+              class="daily-cover"
+              :src="dailyInspiration.discount.restaurant.cover"
+              mode="aspectFill"
+            />
+            <view v-else class="daily-cover-placeholder">
+              <up-icon name="photo" size="40" color="#bbb" />
+            </view>
+            <text class="daily-name">{{ dailyInspiration.discount.restaurant.name }}</text>
+            <text class="daily-reason">{{ dailyInspiration.discount.reason }}</text>
+          </view>
+
+          <view
+            v-if="dailyInspiration.newShop"
+            class="daily-card newshop-card"
+            @click="goToDetail(dailyInspiration.newShop.restaurant.id)"
+          >
+            <view class="daily-badge newshop-badge">高分新店</view>
+            <image
+              v-if="dailyInspiration.newShop.restaurant.cover"
+              class="daily-cover"
+              :src="dailyInspiration.newShop.restaurant.cover"
+              mode="aspectFill"
+            />
+            <view v-else class="daily-cover-placeholder">
+              <up-icon name="photo" size="40" color="#bbb" />
+            </view>
+            <text class="daily-name">{{ dailyInspiration.newShop.restaurant.name }}</text>
+            <text class="daily-reason">{{ dailyInspiration.newShop.reason }}</text>
+          </view>
+        </view>
+      </scroll-view>
+    </view>
 
     <!-- 结果统计 -->
     <view class="result-header">
@@ -679,5 +754,121 @@ onReachBottom(() => {
   padding: 30rpx 0;
   font-size: 24rpx;
   color: #999;
+}
+
+.daily-inspiration {
+  margin: 20rpx 24rpx;
+  padding: 24rpx;
+  background-color: #ffffff;
+  border-radius: 16rpx;
+  box-shadow: 0 2rpx 12rpx rgba(0, 0, 0, 0.04);
+}
+
+.daily-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20rpx;
+}
+
+.daily-title {
+  font-size: 32rpx;
+  font-weight: 600;
+  color: #333;
+}
+
+.daily-date {
+  font-size: 24rpx;
+  color: #999;
+}
+
+.daily-scroll {
+  width: 100%;
+  white-space: nowrap;
+}
+
+.daily-card-list {
+  display: inline-flex;
+  flex-direction: row;
+  gap: 20rpx;
+  padding-right: 20rpx;
+}
+
+.daily-card {
+  position: relative;
+  width: 360rpx;
+  flex-shrink: 0;
+  border-radius: 16rpx;
+  overflow: hidden;
+  background: linear-gradient(135deg, #e8f5e9 0%, #c8e6c9 100%);
+  padding: 20rpx;
+}
+
+.discount-card {
+  background: linear-gradient(135deg, #fff3e0 0%, #ffe0b2 100%);
+}
+
+.newshop-card {
+  background: linear-gradient(135deg, #e3f2fd 0%, #bbdefb 100%);
+}
+
+.daily-badge {
+  position: absolute;
+  top: 16rpx;
+  left: 16rpx;
+  font-size: 20rpx;
+  font-weight: 600;
+  padding: 6rpx 14rpx;
+  border-radius: 8rpx;
+  z-index: 1;
+}
+
+.discount-badge {
+  color: #e65100;
+  background-color: #ffffff;
+}
+
+.newshop-badge {
+  color: #1565c0;
+  background-color: #ffffff;
+}
+
+.daily-cover {
+  width: 100%;
+  height: 160rpx;
+  border-radius: 12rpx;
+  background-color: #f0f0f0;
+}
+
+.daily-cover-placeholder {
+  width: 100%;
+  height: 160rpx;
+  border-radius: 12rpx;
+  background-color: rgba(255, 255, 255, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.daily-name {
+  display: block;
+  margin-top: 16rpx;
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #333;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.daily-reason {
+  display: block;
+  margin-top: 8rpx;
+  font-size: 22rpx;
+  color: #666;
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 </style>

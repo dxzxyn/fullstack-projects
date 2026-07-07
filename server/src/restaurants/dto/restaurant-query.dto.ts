@@ -1,6 +1,18 @@
 import { IsOptional, IsString, IsNumber, IsIn, IsArray } from 'class-validator';
 import { Type, Transform } from 'class-transformer';
 
+export class DailyInspirationQueryDto {
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  lat?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  lng?: number;
+}
+
 export class RestaurantQueryDto {
   @IsOptional()
   @Type(() => Number)

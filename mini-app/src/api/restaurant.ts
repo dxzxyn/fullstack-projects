@@ -1,5 +1,10 @@
 import { get } from './request'
-import type { Restaurant, RestaurantListResponse, RestaurantQueryParams } from '@/types/restaurant'
+import type {
+  Restaurant,
+  RestaurantListResponse,
+  RestaurantQueryParams,
+  DailyInspirationResponse,
+} from '@/types/restaurant'
 
 /** 获取餐厅列表 */
 export function getRestaurantList(params: RestaurantQueryParams): Promise<RestaurantListResponse> {
@@ -9,4 +14,12 @@ export function getRestaurantList(params: RestaurantQueryParams): Promise<Restau
 /** 获取餐厅详情 */
 export function getRestaurantDetail(id: string): Promise<Restaurant> {
   return get<Restaurant>(`/api/restaurants/${id}`)
+}
+
+/** 获取每日轻食灵感推荐 */
+export function getDailyInspiration(params: {
+  lat?: number
+  lng?: number
+}): Promise<DailyInspirationResponse> {
+  return get<DailyInspirationResponse>('/api/restaurants/daily-inspiration', params)
 }

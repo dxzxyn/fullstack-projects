@@ -92,6 +92,21 @@ export interface FoodLogListResponse {
   pagination: Pagination
 }
 
+/** 每日灵感推荐项 */
+export interface InspirationItem {
+  type: 'discount' | 'new_shop'
+  restaurant: Restaurant
+  distance: number | null
+  reason: string
+}
+
+/** 每日灵感推荐响应 */
+export interface DailyInspirationResponse {
+  date: string
+  discount: InspirationItem | null
+  newShop: InspirationItem | null
+}
+
 /** 健康标签配置 */
 export interface HealthTagConfig {
   label: string

@@ -1,7 +1,7 @@
 import { Controller, Get, Param, Query } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiQuery } from '@nestjs/swagger';
 import { RestaurantsService } from './restaurants.service';
-import { RestaurantQueryDto } from './dto/restaurant-query.dto';
+import { RestaurantQueryDto, DailyInspirationQueryDto } from './dto/restaurant-query.dto';
 
 @ApiTags('餐厅')
 @Controller('api/restaurants')
@@ -24,6 +24,14 @@ export class RestaurantsController {
   @ApiQuery({ name: 'sortOrder', required: false, type: String, description: '排序方向：asc | desc' })
   findAll(@Query() query: RestaurantQueryDto) {
     return this.restaurantsService.findAll(query);
+  }
+
+  @Get('daily-inspiration')
+  @ApiOperation({ summary: '每日轻食灵感推荐', description: '返回 1 家附近今日特惠店铺和 1 家附近高分新店' })
+  @ApiQuery({ name: 'lat', required: false, type: Number, description: '用户当前纬度' })
+  @ApiQuery({ name: 'lng', required: false, type: Number, description: '用户当前经度' })
+  getDailyInspiration(@Query() query: DailyInspirationQueryDto) {
+    return this.restaurantsService.getDailyInspiration(query);
   }
 
   @Get(':id')

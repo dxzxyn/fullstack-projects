@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { RestaurantQueryDto } from './dto/restaurant-query.dto';
+import { RestaurantQueryDto, DailyInspirationQueryDto } from './dto/restaurant-query.dto';
 
 @Injectable()
 export class RestaurantsService {
@@ -173,5 +173,111 @@ export class RestaurantsService {
     }
 
     return restaurant;
+  }
+
+  /**
+   * 每日轻食灵感推荐
+   * - discount：1 家附近今日特惠店铺
+   * - newShop：1 家附近高分新店
+   */
+  async getDailyInspiration(query: DailyInspirationQueryDto) {
+    const { lat, lng } = query;
+    const hasLocation = lat != null && lng != null;
+
+    // 使用中国时区（Asia/Shanghai）计算"今日"，避免服务器时区差异导致日期错误
+    const shanghaiParts = new Intl.DateTimeFormat('zh-CN', {
+      timeZone: 'Asia/Shanghai',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(new Date());
+    const year = shanghaiParts.find((p) => p.type === 'year')!.value;
+    const month = shanghaiParts.find((p) => p.type === 'month')!.value;
+    const day = shanghaiParts.find((p) => p.type === 'day')!.value;
+    const dateStr = `${year}-${month}-${day}`;
+    const today = new Date(`${dateStr}T00:00:00+08:00`);
+
+    const thirtyDaysAgo = new Date(today);
+    thirtyDaysAgo.setDate(today.getDate() - 30);
+
+    // 1. 今日特惠候选：有特惠文案、未过期、已开业、已验证、有坐标
+    const discountCandidates = await this.prisma.restaurant.findMany({
+      where: {
+        status: '已开业',
+        isVerified: true,
+        specialOffer: { not: null },
+        OR: [
+          { specialOfferEnd: null },
+          { specialOfferEnd: { gte: today } },
+        ],
+        lat: { not: null },
+        lng: { not: null },
+      },
+    });
+
+    // 2. 高分新店候选：30 天内创建、评分 >= 4.0、已开业、已验证、有坐标
+    const newShopCandidates = await this.prisma.restaurant.findMany({
+      where: {
+        status: '已开业',
+        isVerified: true,
+        createdAt: { gte: thirtyDaysAgo },
+        rating: { gte: 4.0 },
+        lat: { not: null },
+        lng: { not: null },
+      },
+    });
+
+    const buildItem = (
+      restaurant: typeof discountCandidates[number],
+      type: 'discount' | 'new_shop',
+    ) => {
+      const distance =
+        hasLocation && restaurant.lat != null && restaurant.lng != null
+          ? Number(this.haversineDistance(lat, lng, restaurant.lat, restaurant.lng).toFixed(2))
+          : null;
+
+      const distanceText = distance != null ? `距离 ${distance}km` : '距离未知';
+      const reason =
+        type === 'discount'
+          ? `${distanceText} · ${restaurant.specialOffer}`
+          : `${distanceText} · 评分 ${restaurant.rating.toFixed(1)} · 健康分 ${restaurant.healthScore}`;
+
+      return {
+        type,
+        restaurant,
+        distance,
+        reason,
+      };
+    };
+
+    const sortByDistance = (
+      a: typeof discountCandidates[number],
+      b: typeof discountCandidates[number],
+    ) => {
+      if (!hasLocation) return 0;
+      const distA =
+        a.lat != null && a.lng != null
+          ? this.haversineDistance(lat, lng, a.lat, a.lng)
+          : Infinity;
+      const distB =
+        b.lat != null && b.lng != null
+          ? this.haversineDistance(lat, lng, b.lat, b.lng)
+          : Infinity;
+      if (distA !== distB) return distA - distB;
+      if (b.rating !== a.rating) return b.rating - a.rating;
+      return b.healthScore - a.healthScore;
+    };
+
+    const discountList = discountCandidates.sort(sortByDistance);
+    const newShopList = newShopCandidates.sort(sortByDistance);
+
+    const discount = discountList.length > 0 ? buildItem(discountList[0], 'discount') : null;
+    const newShop = newShopList.length > 0 ? buildItem(newShopList[0], 'new_shop') : null;
+
+    return {
+      date: dateStr,
+      discount,
+      newShop,
+    };
   }
 }

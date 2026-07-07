@@ -25,11 +25,13 @@ model Restaurant {
   healthScore   Int      @default(0) @map("health_score")
   isVerified    Boolean  @default(false) @map("is_verified")
   status        String   @default("待验证") // 待验证 / 已开业 / 已停业
-  cover         String?
-  lat           Float?
-  lng           Float?
-  description   String?
-  createdAt     DateTime @default(now()) @map("created_at")
+  cover           String?
+  lat             Float?
+  lng             Float?
+  description     String?
+  specialOffer    String?  @map("special_offer")
+  specialOfferEnd DateTime? @map("special_offer_end")
+  createdAt       DateTime @default(now()) @map("created_at")
   updatedAt     DateTime @updatedAt @map("updated_at")
 
   dishes    Dish[]

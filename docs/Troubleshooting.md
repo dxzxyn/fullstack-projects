@@ -1510,6 +1510,161 @@ function isDevToolsNoise(text: string): boolean {
 
 ---
 
+### 10.6 NestJS 路由顺序导致每日推荐接口被错误匹配
+
+**现象**
+
+请求 `GET /api/restaurants/daily-inspiration` 返回 404 或被当成餐厅详情处理，返回错误数据。
+
+**原因**
+
+`server/src/restaurants/restaurants.controller.ts` 中 `@Get(':id')` 定义在 `@Get('daily-inspiration')` 之前。NestJS 按控制器方法声明顺序匹配路由，固定路径 `daily-inspiration` 被优先声明的参数路由 `:id` 截获，导致 `id = 'daily-inspiration'`。
+
+**解决步骤**
+
+将固定路径路由 `@Get('daily-inspiration')` 整块代码移动到 `@Get(':id')` 之前：
+
+```typescript
+@Get('daily-inspiration')
+getDailyInspiration(@Query() query: DailyInspirationQueryDto) {
+  return this.restaurantsService.getDailyInspiration(query);
+}
+
+@Get(':id')
+findOne(@Param('id') id: string) {
+  return this.restaurantsService.findOne(id);
+}
+```
+
+**参考文件**
+
+- [server/src/restaurants/restaurants.controller.ts](file:///d:/Trae%20CN/trdir/server/src/restaurants/restaurants.controller.ts)
+
+---
+
+### 10.7 种子 JSON 文件含 UTF-8 BOM 导致 `prisma db seed` 失败
+
+**报错信息**
+
+```
+种子数据导入失败 ❌ SyntaxError: Unexpected token '﻿', "﻿{\n    \"m..." is not valid JSON
+    at JSON.parse (<anonymous>)
+    at main (server/prisma/seed.ts:10:21)
+```
+
+**原因**
+
+`docs/huizhou-restaurants-seed.json` 文件以 UTF-8 BOM（`EF BB BF`）开头，`JSON.parse` 无法识别 BOM 字符，解析直接失败。
+
+**解决步骤**
+
+1. 用 Node.js 脚本移除 BOM：
+
+```bash
+node -e "const fs=require('fs'); const path='docs/huizhou-restaurants-seed.json'; let buf=fs.readFileSync(path); if(buf[0]===0xEF && buf[1]===0xBB && buf[2]===0xBF){ fs.writeFileSync(path, buf.slice(3)); }"
+```
+
+2. 重新执行 `npx prisma db seed`。
+
+**参考文件**
+
+- [docs/huizhou-restaurants-seed.json](file:///d:/Trae%20CN/trdir/docs/huizhou-restaurants-seed.json)
+- [server/prisma/seed.ts](file:///d:/Trae%20CN/trdir/server/prisma/seed.ts)
+
+---
+
+### 10.8 `npm run start:dev` 后台运行但 3001 端口未监听
+
+**现象**
+
+后台启动 `npm run start:dev` 后日志显示 `Found 0 errors. Watching for file changes.`，但 `netstat` 查不到 3001 端口，`curl` 请求报 `ECONNREFUSED`。
+
+**原因**
+
+`nest start --watch` 在后台运行时，编译完成后可能尚未执行 `app.listen()`，或日志输出被清屏/缓冲导致无法判断真实启动状态。在该环境下通过后台任务启动不可靠。
+
+**解决步骤**
+
+1. 改用先构建再直接运行的方式：
+
+```bash
+cd /d "D:\Trae CN\trdir\server"
+npm run build
+node dist/src/main
+```
+
+2. 观察控制台输出 `Server is running on http://localhost:3001` 即表示成功监听。
+
+3. 如需热更新，可在确认启动正常后再切换回 `npm run start:dev` 并在前台观察。
+
+**参考文件**
+
+- [server/src/main.ts](file:///d:/Trae%20CN/trdir/server/src/main.ts)
+- [server/package.json](file:///d:/Trae%20CN/trdir/server/package.json)
+
+---
+
+### 10.9 微信小程序 `scroll-view` 横向滚动失效
+
+**现象**
+
+首页"每日轻食灵感"区块展示两张推荐卡片，但无法左右滑动。
+
+**原因**
+
+微信小程序的 `scroll-view` 组件开启横向滚动时，对内部布局有要求：
+
+1. `scroll-view` 本身需要明确宽度（如 `width: 100%`）。
+2. 子容器需要 `display: inline-flex` 或 `white-space: nowrap` 配合子元素 `inline-block`，否则 `scroll-view` 无法正确计算内容宽度，导致滑动失效。
+3. 需要显式声明 `scroll-x="{{true}}"` 和 `enable-flex="{{true}}"`。
+
+原代码中 `.daily-card-list` 使用 `display: flex`，`scroll-view` 也未设置宽度，因此不能滑动。
+
+**解决步骤**
+
+修改 `mini-app/src/pages/index/index.vue`：
+
+1. `scroll-view` 增加 `:scroll-x="true"` 和 `:enable-flex="true"`：
+
+```vue
+<scroll-view class="daily-scroll" :scroll-x="true" :enable-flex="true">
+  <view class="daily-card-list">
+    <!-- 卡片内容 -->
+  </view>
+</scroll-view>
+```
+
+2. 样式调整：
+
+```scss
+.daily-scroll {
+  width: 100%;
+  white-space: nowrap;
+}
+
+.daily-card-list {
+  display: inline-flex;
+  flex-direction: row;
+  gap: 20rpx;
+  padding-right: 20rpx;
+}
+
+.daily-card {
+  width: 360rpx; // 确保卡片总宽度超过滚动可视区域，用户才能滑动
+  flex-shrink: 0;
+}
+```
+
+3. 重新编译小程序后，卡片即可左右滑动。
+
+> 注意：如果卡片总宽度没有超过 `scroll-view` 可视区域，系统会认为不需要滚动，即使设置了 `scroll-x` 也滑不动。在 iPhone 12/13 模拟器上，原 280rpx 宽度的两张卡片总宽未超出可视区，因此改为 360rpx 让第二张卡片露出，制造滑动空间。
+
+**参考文件**
+
+- [mini-app/src/pages/index/index.vue](file:///d:/Trae%20CN/trdir/mini-app/src/pages/index/index.vue)
+
+---
+
 ## 11. 更新记录
 
 | 日期 | 更新内容 |
@@ -1526,3 +1681,6 @@ function isDevToolsNoise(text: string): boolean {
 | 2026-07-06 | 修复宝藏页切换 Pass tab 时偶发 timeout：将空状态 `<up-icon>` 替换为原生 emoji，避免 uview-plus 组件触发底层 API 超时 |
 | 2026-07-06 | 对微信开发者工具内部偶发 timeout 做 console.error 过滤，仅屏蔽无业务堆栈的 `SystemError timeout`，减少开发时红框干扰；真机与其他业务错误不受影响 |
 | 2026-07-06 | 完成食记发布页完整版开发：后端新增 FoodLogs 模块（`POST/GET /api/food-logs`）、Upload 模块（`POST /api/upload`）；前端重写 `foodlog.vue`，支持餐厅选择、四档评分、日记、图片上传；修复 MinIO metadata 类型、自定义餐厅 ID 校验、MinIO 公网 URL 配置等问题；增强 timeout 全局过滤 |
+| 2026-07-07 | 实现每日轻食灵感推荐：扩展 Restaurant 模型新增 `specialOffer` / `specialOfferEnd`；修复 NestJS 路由顺序导致 `/api/restaurants/daily-inspiration` 被错误匹配为详情接口；移除种子 JSON 的 UTF-8 BOM 使 `prisma db seed` 成功；后端接口测试通过；前端 `mini-app/src/pages/index/index.vue` 已接入推荐卡片与横向滚动展示 |
+| 2026-07-07 | 修复首页"每日轻食灵感"推荐卡片无法横向滑动：为 `scroll-view` 显式绑定 `:scroll-x="true"` / `:enable-flex="true"`，并将 `.daily-card-list` 改为 `display: inline-flex` + `width: 100%`，卡片宽度从 280rpx 调整为 360rpx |
+| 2026-07-07 | 优化种子数据：将 `hz-001` 的 `createdAt` 调整为 2026-01-10，`hz-002` 的 `createdAt` 调整为 2026-06-22，使"今日特惠"与"高分新店"推荐分别展示不同门店 |

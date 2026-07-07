@@ -38,6 +38,9 @@ async function main() {
         lat: item.lat ?? null,
         lng: item.lng ?? null,
         description: item.description || null,
+        specialOffer: item.specialOffer || null,
+        specialOfferEnd: item.specialOfferEnd ? new Date(item.specialOfferEnd) : null,
+        createdAt: item.createdAt ? new Date(item.createdAt) : undefined,
       },
       create: {
         id: item.id,
@@ -57,6 +60,9 @@ async function main() {
         lat: item.lat ?? null,
         lng: item.lng ?? null,
         description: item.description || null,
+        specialOffer: item.specialOffer || null,
+        specialOfferEnd: item.specialOfferEnd ? new Date(item.specialOfferEnd) : null,
+        createdAt: item.createdAt ? new Date(item.createdAt) : undefined,
       },
     });
   }
