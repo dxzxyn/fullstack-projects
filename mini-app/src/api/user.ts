@@ -40,7 +40,7 @@ export function getUserProfile(userId: string): Promise<UserProfile> {
 
 /** 更新用户档案 */
 export function updateUserProfile(userId: string, data: UpdateUserData): Promise<UserProfile> {
-  return put<UserProfile>('/api/users/me', data, { userId })
+  return put<UserProfile>('/api/users/me', data, { params: { userId } })
 }
 
 /** 获取用户成就列表 */

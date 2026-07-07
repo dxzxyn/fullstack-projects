@@ -1687,3 +1687,4 @@ node dist/src/main
 | 2026-07-07 | 统一替换食记评分文案：PRD 与代码中残留的"夯 / 顶级 / NPC / 拉完了"全部替换为"惊艳之作 / 值得一试 / 中规中矩 / 避雷勿入"；检查数据库中无旧评分数据残留 |
 | 2026-07-07 | 扩充每日推荐候选池：给 `hz-003` 添加特惠，将 `hz-004` / `hz-005` / `hz-006` 临时调整为已开业并补充新店/特惠属性；优化 `RestaurantsService.getDailyInspiration` 逻辑，避免同一家店同时占用"今日特惠"和"高分新店"两个推荐位 |
 | 2026-07-07 | 实现个人中心首页：后端新增 Users 模块（`GET/PUT /api/users/me`、`GET /api/users/:userId/achievements`），前端重写 `mine.vue`，展示用户信息、收藏/食记/积分/成就统计、今日卡路里进度条及功能入口 |
+| 2026-07-07 | 修复个人中心编辑 500 错误：`mini-app/src/api/user.ts` 中 `updateUserProfile` 未将 `userId` 放入 `params`，导致后端 `upsert` 的 `where.id` 为 `undefined`；修正为 `put('/api/users/me', data, { params: { userId } })` |
