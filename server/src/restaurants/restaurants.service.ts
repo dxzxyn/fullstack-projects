@@ -272,7 +272,18 @@ export class RestaurantsService {
     const newShopList = newShopCandidates.sort(sortByDistance);
 
     const discount = discountList.length > 0 ? buildItem(discountList[0], 'discount') : null;
-    const newShop = newShopList.length > 0 ? buildItem(newShopList[0], 'new_shop') : null;
+
+    // 如果同一家店同时是最近的特惠店和最近的新店，新店推荐取下一个候选，
+    // 保证两张卡片展示不同门店，提升首页内容丰富度
+    let newShop: ReturnType<typeof buildItem> | null = null;
+    if (newShopList.length > 0) {
+      const firstNewShop = newShopList[0];
+      if (discount && firstNewShop.id === discount.restaurant.id && newShopList.length > 1) {
+        newShop = buildItem(newShopList[1], 'new_shop');
+      } else {
+        newShop = buildItem(firstNewShop, 'new_shop');
+      }
+    }
 
     return {
       date: dateStr,

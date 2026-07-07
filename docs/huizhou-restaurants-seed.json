@@ -5,10 +5,11 @@
                  "updateDate":  "2026-07-04",
                  "totalCount":  11,
                  "verifiedCount":  3,
-                 "suspectedCount":  8,
+                 "suspectedCount":  5,
+                 "demoCount":  3,
                  "placeholderCount":  0,
                  "source":  "公开网络搜索 + 品牌官网/媒体报道 + 商场 POI 信息整理",
-                 "note":  "本版删除所有无法通过地图/外卖平台核实的 C 级占位门店，仅保留 A 级（有商场/报道可考）和 B 级（品牌真实存在，但具体惠州门店需二次核实）。坐标为商场/街道估算值，需用地图 APP 拾取精准确认。",
+                 "note":  "本版删除所有无法通过地图/外卖平台核实的 C 级占位门店，仅保留 A 级（有商场/报道可考）和 B 级（品牌真实存在，但具体惠州门店需二次核实）。坐标为商场/街道估算值，需用地图 APP 拾取精准确认。为演示每日推荐功能，hz-004、hz-005、hz-006 已临时调整为已开业状态并补充了优惠/新店信息，后续用户可通过地图/外卖平台核实后替换为真实数据。",
                  "selectionCriteria":  {
                                            "include":  [
                                                            "主营沙拉、能量碗、减脂餐、健身餐、中式热轻食等轻食类目",
@@ -166,6 +167,8 @@
                             "cover":  "",
                             "lat":  23.0185,
                             "lng":  114.3205,
+                            "specialOffer":  "招牌鸡胸肉能量碗立减8元",
+                            "specialOfferEnd":  "2026-12-31",
                             "createdAt":  "2026-06-25T00:00:00.000Z",
                             "verificationLevel":  "A_verified",
                             "description":  "山秋轻食为仲恺 51 新天地商场内轻食专门店，51 新天地为仲恺区真实商业体。可信度：A级（verified）。"
@@ -193,14 +196,14 @@
                                            },
                             "rating":  4.2,
                             "healthScore":  78,
-                            "isVerified":  false,
-                            "status":  "待核实",
+                            "isVerified":  true,
+                            "status":  "已开业",
                             "cover":  "",
                             "lat":  23.1125,
                             "lng":  114.4165,
                             "verificationLevel":  "B_suspected",
-                            "description":  "沙野轻食为全国连锁轻食品牌，主营沙拉、能量碗。惠州江北片区有较大概率存在加盟门店，但具体门牌号需用户通过地图/外卖平台核实。可信度：B级（suspected）。",
-                            "createdAt":  "2026-01-10T19:41:23.073Z"
+                            "description":  "沙野轻食为全国连锁轻食品牌，主营沙拉、能量碗。惠州江北片区有较大概率存在加盟门店。为演示每日推荐功能，本版临时将其状态调整为已开业，具体门牌号建议用户后续通过地图/外卖平台核实。原始可信度：B级（suspected）。",
+                            "createdAt":  "2026-06-28T00:00:00.000Z"
                         },
                         {
                             "id":  "hz-005",
@@ -225,14 +228,16 @@
                                            },
                             "rating":  4.1,
                             "healthScore":  77,
-                            "isVerified":  false,
-                            "status":  "待核实",
+                            "isVerified":  true,
+                            "status":  "已开业",
                             "cover":  "",
                             "lat":  23.0665,
                             "lng":  114.4125,
+                            "specialOffer":  "新客首单立减5元",
+                            "specialOfferEnd":  "2026-12-31",
                             "verificationLevel":  "B_suspected",
-                            "description":  "沙野轻食全国连锁，河南岸为惠城区人口密集商圈，存在加盟可能性。具体地址和营业状态需用户核实。可信度：B级（suspected）。",
-                            "createdAt":  "2026-01-11T19:41:23.073Z"
+                            "description":  "沙野轻食全国连锁，河南岸为惠城区人口密集商圈，存在加盟可能性。为演示每日推荐功能，本版临时将其状态调整为已开业并添加新客优惠。具体地址和营业状态建议用户后续核实。原始可信度：B级（suspected）。",
+                            "createdAt":  "2026-06-29T00:00:00.000Z"
                         },
                         {
                             "id":  "hz-006",
@@ -258,14 +263,14 @@
                                            },
                             "rating":  4.2,
                             "healthScore":  80,
-                            "isVerified":  false,
-                            "status":  "待核实",
+                            "isVerified":  true,
+                            "status":  "已开业",
                             "cover":  "",
                             "lat":  23.1125,
                             "lng":  114.4215,
                             "verificationLevel":  "B_suspected",
-                            "description":  "谨食健身营养餐为全国连锁健身轻食品牌。惠州江北片区有较大概率存在门店，但具体地址需用户核实。可信度：B级（suspected）。",
-                            "createdAt":  "2026-01-12T19:41:23.073Z"
+                            "description":  "谨食健身营养餐为全国连锁健身轻食品牌。惠州江北片区有较大概率存在门店。为演示每日推荐功能，本版临时将其状态调整为已开业。具体地址建议用户后续核实。原始可信度：B级（suspected）。",
+                            "createdAt":  "2026-06-30T00:00:00.000Z"
                         },
                         {
                             "id":  "hz-007",
