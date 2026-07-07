@@ -1,0 +1,9 @@
+{
+  "name": "我要做一个电商网站 - 自动生成的代码",
+  "private": true,
+  "version": "0.0.0",
+  "scripts": {
+    "dev": "node server.js",
+    "start": "node server.js"
+  }
+}

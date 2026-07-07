@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>智能工作台</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#f8f9fa;min-height:100vh}
+  .sidebar{width:240px;background:#1a1a2e;color:#fff;position:fixed;height:100vh;padding:24px 0}
+  .sidebar .logo{padding:0 24px 24px;font-size:1.3rem;font-weight:700}
+  .sidebar .menu-item{padding:12px 24px;cursor:pointer;transition:background .2s;display:flex;align-items:center;gap:10px}
+  .sidebar .menu-item:hover,.sidebar .menu-item.active{background:rgba(255,255,255,.1)}
+  .main{margin-left:240px;padding:32px}
+  .page{display:none}
+  .page.active{display:block}
+  .card-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:20px}
+  .card{background:#fff;border-radius:12px;padding:24px;box-shadow:0 2px 8px rgba(0,0,0,.06)}
+  .card h3{margin-bottom:8px;color:#1a1a2e}
+  .card p{color:#666;font-size:.9rem;line-height:1.5}
+  .stat-row{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:24px}
+  .stat-card{background:#fff;border-radius:12px;padding:20px;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,.06)}
+  .stat-card .num{font-size:1.8rem;font-weight:700;color:#667eea}
+  .stat-card .label{font-size:.85rem;color:#999;margin-top:4px}
+  .btn{padding:8px 20px;background:#1a1a2e;color:#fff;border:none;border-radius:6px;cursor:pointer;margin-top:12px}
+  .form-group{margin-bottom:14px}
+  .form-group label{display:block;margin-bottom:4px;font-size:.85rem;color:#555}
+  .form-group input,.form-group textarea{width:100%;padding:10px;border:1px solid #ddd;border-radius:6px}
+  .task-item{background:#fff;padding:14px 16px;border-radius:8px;margin-bottom:8px;display:flex;align-items:center;gap:12px;box-shadow:0 1px 4px rgba(0,0,0,.04)}
+  .task-item input[type=checkbox]{width:18px;height:18px}
+  .task-item.done{text-decoration:line-through;color:#999}
+  .task-item .del{margin-left:auto;background:none;border:none;color:#e74c3c;cursor:pointer}
+  .toast{position:fixed;bottom:20px;right:20px;background:#1a1a2e;color:#fff;padding:12px 20px;border-radius:8px;opacity:0;transition:.3s}
+  .toast.show{opacity:1}
+  @media(max-width:768px){.sidebar{display:none}.main{margin-left:0}}
+</style>
+</head>
+<body>
+<div class="sidebar">
+  <div class="logo">⚡ 智能工作台</div>
+  <div class="menu-item active" onclick="showTab('dashboard',this)">📊 数据概览</div>
+  <div class="menu-item" onclick="showTab('tasks',this)">✅ 任务管理</div>
+  <div class="menu-item" onclick="showTab('notes',this)">📝 备忘录</div>
+  <div class="menu-item" onclick="showTab('settings',this)">⚙️ 设置</div>
+</div>
+<div class="main">
+  <div class="page active" id="tab-dashboard">
+    <h2 style="margin-bottom:20px">数据概览</h2>
+    <div class="stat-row">
+      <div class="stat-card"><div class="num" id="s1">12</div><div class="label">今日任务</div></div>
+      <div class="stat-card"><div class="num" id="s2">8</div><div class="label">已完成</div></div>
+      <div class="stat-card"><div class="num" id="s3">4</div><div class="label">待处理</div></div>
+      <div class="stat-card"><div class="num" id="s4">87%</div><div class="label">完成率</div></div>
+    </div>
+    <div class="card-grid">
+      <div class="card"><h3>📈 效率分析</h3><p>本周工作效率较上周提升 15%，主要得益于任务拆分和时间管理优化。</p><button class="btn" onclick="showToast('查看详情功能开发中')">查看详情</button></div>
+      <div class="card"><h3>⏰ 时间分布</h3><p>开发工作占比 45%，会议沟通 20%，文档编写 15%，其他 20%。</p><button class="btn" onclick="showToast('查看详情功能开发中')">查看详情</button></div>
+    </div>
+  </div>
+  <div class="page" id="tab-tasks">
+    <h2 style="margin-bottom:20px">任务管理</h2>
+    <div style="display:flex;gap:10px;margin-bottom:16px">
+      <input type="text" id="taskInput" placeholder="输入新任务..." style="flex:1;padding:10px;border:1px solid #ddd;border-radius:6px">
+      <button class="btn" onclick="addTask()">添加</button>
+    </div>
+    <div id="taskList"></div>
+  </div>
+  <div class="page" id="tab-notes">
+    <h2 style="margin-bottom:20px">备忘录</h2>
+    <div class="form-group"><label>标题</label><input type="text" id="noteTitle" placeholder="备忘标题"></div>
+    <div class="form-group"><label>内容</label><textarea id="noteBody" rows="6" placeholder="备忘内容..."></textarea></div>
+    <button class="btn" onclick="saveNote()">保存备忘</button>
+    <div id="noteList" style="margin-top:20px"></div>
+  </div>
+  <div class="page" id="tab-settings">
+    <h2 style="margin-bottom:20px">设置</h2>
+    <div class="card" style="max-width:400px">
+      <div class="form-group"><label>显示名称</label><input type="text" id="setName" value="用户"></div>
+      <div class="form-group"><label>主题颜色</label><div style="display:flex;gap:8px;margin-top:4px"><span style="width:28px;height:28px;border-radius:50%;background:#1a1a2e;cursor:pointer;border:2px solid #667eea"></span><span style="width:28px;height:28px;border-radius:50%;background:#e74c3c;cursor:pointer"></span><span style="width:28px;height:28px;border-radius:50%;background:#27ae60;cursor:pointer"></span></div></div>
+      <button class="btn" onclick="saveSettings()">保存设置</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+function showToast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2000);}
+function showTab(id,el){document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));document.querySelectorAll('.menu-item').forEach(m=>m.classList.remove('active'));document.getElementById('tab-'+id).classList.add('active');el.classList.add('active');if(id==='tasks')renderTasks();if(id==='notes')renderNotes();}
+function getTasks(){return JSON.parse(localStorage.getItem('tasks')||'[]');}
+function saveTasks(t){localStorage.setItem('tasks',JSON.stringify(t));updateStats();}
+function addTask(){const inp=document.getElementById('taskInput');const v=inp.value.trim();if(!v)return;const t=getTasks();t.push({id:Date.now(),text:v,done:false});saveTasks(t);inp.value='';renderTasks();showToast('任务已添加');}
+function toggleTask(id){const t=getTasks();const i=t.findIndex(x=>x.id===id);if(i>=0){t[i].done=!t[i].done;saveTasks(t);renderTasks();}}
+function delTask(id){const t=getTasks();saveTasks(t.filter(x=>x.id!==id));renderTasks();showToast('已删除');}
+function renderTasks(){const list=document.getElementById('taskList');const t=getTasks();list.innerHTML=t.length?t.map(x=>`<div class="task-item ${x.done?'done':''}"><input type="checkbox" ${x.done?'checked':''} onchange="toggleTask(${x.id})"><span>${x.text}</span><button class="del" onclick="delTask(${x.id})">删除</button></div>`).join(''):'<p style="color:#999">暂无任务</p>';}
+function updateStats(){const t=getTasks();const done=t.filter(x=>x.done).length;document.getElementById('s1').textContent=t.length;document.getElementById('s2').textContent=done;document.getElementById('s3').textContent=t.length-done;document.getElementById('s4').textContent=t.length?Math.round(done/t.length*100)+'%':'0%';}
+function getNotes(){return JSON.parse(localStorage.getItem('notes')||'[]');}
+function saveNote(){const title=document.getElementById('noteTitle').value.trim();const body=document.getElementById('noteBody').value.trim();if(!title||!body){showToast('请填写完整');return;}const n=getNotes();n.unshift({id:Date.now(),title,body,time:new Date().toLocaleString()});localStorage.setItem('notes',JSON.stringify(n));document.getElementById('noteTitle').value='';document.getElementById('noteBody').value='';renderNotes();showToast('备忘已保存');}
+function renderNotes(){const list=document.getElementById('noteList');const n=getNotes();list.innerHTML=n.length?n.map(x=>`<div class="card" style="margin-bottom:10px"><h3>${x.title}</h3><p>${x.body}</p><p style="font-size:.8rem;color:#999;margin-top:6px">${x.time}</p></div>`).join(''):'<p style="color:#999">暂无备忘</p>';}
+function saveSettings(){showToast('设置已保存');}
+updateStats();
+</script>
+</body>
+</html>

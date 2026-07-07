@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>星耀直播 - 精彩不间断</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#0f0f1a;color:#fff;min-height:100vh}
+  .navbar{background:#16162a;padding:0 20px;display:flex;align-items:center;justify-content:space-between;height:56px;position:sticky;top:0;z-index:100}
+  .navbar .logo{font-size:1.3rem;font-weight:700;background:linear-gradient(90deg,#ff6b6b,#feca57);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+  .navbar .search-box{flex:1;max-width:360px;margin:0 20px;position:relative}
+  .navbar .search-box input{width:100%;padding:8px 14px 8px 36px;border:none;border-radius:8px;background:#252540;color:#fff;font-size:.85rem;outline:none}
+  .navbar .search-box input::placeholder{color:#888}
+  .navbar .search-box .icon{position:absolute;left:12px;top:50%;transform:translateY(-50%);font-size:.85rem;opacity:.6}
+  .navbar .nav-links{display:flex;gap:18px;align-items:center}
+  .navbar .nav-links a{color:#ccc;text-decoration:none;font-size:.85rem;cursor:pointer}
+  .navbar .nav-links a:hover{color:#fff}
+  .navbar .user-btn{background:#ff6b6b;border:none;color:#fff;padding:6px 14px;border-radius:6px;cursor:pointer;font-size:.8rem}
+  .main{max-width:1400px;margin:0 auto;padding:20px;display:grid;grid-template-columns:220px 1fr 300px;gap:16px}
+  @media(max-width:1100px){.main{grid-template-columns:1fr 300px}.sidebar-left{display:none}}
+  @media(max-width:768px){.main{grid-template-columns:1fr;padding:10px}.sidebar-right{display:none}}
+  .sidebar-left{background:#16162a;border-radius:12px;padding:14px;height:fit-content}
+  .sidebar-left h3{font-size:.85rem;color:#888;margin-bottom:10px;text-transform:uppercase;letter-spacing:1px}
+  .live-cat{padding:8px 10px;border-radius:6px;cursor:pointer;font-size:.85rem;color:#ccc;display:flex;align-items:center;gap:8px;transition:background .2s}
+  .live-cat:hover,.live-cat.active{background:#252540;color:#fff}
+  .live-center{background:#16162a;border-radius:12px;overflow:hidden}
+  .video-player{aspect-ratio:16/9;background:#000;position:relative;display:flex;align-items:center;justify-content:center}
+  .video-player .play-btn{width:64px;height:64px;background:rgba(255,107,107,.9);border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:1.6rem;transition:transform .2s}
+  .video-player .play-btn:hover{transform:scale(1.1)}
+  .video-player .live-badge{position:absolute;top:12px;left:12px;background:#e74c3c;color:#fff;padding:3px 10px;border-radius:4px;font-size:.75rem;font-weight:600}
+  .video-player .viewer-count{position:absolute;top:12px;right:12px;background:rgba(0,0,0,.6);color:#fff;padding:3px 10px;border-radius:4px;font-size:.75rem}
+  .video-controls{background:#1e1e36;padding:8px 14px;display:flex;align-items:center;gap:14px}
+  .video-controls button{background:none;border:none;color:#ccc;cursor:pointer;font-size:1rem;padding:4px}
+  .video-controls button:hover{color:#fff}
+  .video-controls .progress{flex:1;height:4px;background:#333;border-radius:2px;cursor:pointer;position:relative}
+  .video-controls .progress .bar{height:100%;width:35%;background:#ff6b6b;border-radius:2px}
+  .video-controls .time{font-size:.75rem;color:#888;white-space:nowrap}
+  .streamer-info{padding:14px;display:flex;align-items:center;gap:12px;border-bottom:1px solid #252540}
+  .streamer-info .avatar{width:48px;height:48px;border-radius:50%;background:linear-gradient(135deg,#667eea,#764ba2);display:flex;align-items:center;justify-content:center;font-size:1.4rem}
+  .streamer-info .info{flex:1}
+  .streamer-info .info h3{font-size:1rem;margin-bottom:2px}
+  .streamer-info .info p{font-size:.8rem;color:#888}
+  .streamer-info .btn-follow{padding:6px 16px;background:#ff6b6b;border:none;color:#fff;border-radius:6px;cursor:pointer;font-size:.8rem}
+  .streamer-info .btn-follow.followed{background:#333}
+  .gift-bar{padding:10px 14px;display:flex;gap:8px;overflow-x:auto}
+  .gift-item{background:#252540;border:none;color:#fff;padding:6px 12px;border-radius:6px;cursor:pointer;font-size:.85rem;display:flex;align-items:center;gap:4px;transition:background .2s;white-space:nowrap}
+  .gift-item:hover{background:#353560}
+  .sidebar-right{background:#16162a;border-radius:12px;display:flex;flex-direction:column;height:calc(100vh - 96px);max-height:700px}
+  .chat-header{padding:12px 14px;border-bottom:1px solid #252540;font-size:.85rem;color:#888}
+  .chat-messages{flex:1;overflow-y:auto;padding:10px 14px;display:flex;flex-direction:column;gap:6px}
+  .chat-msg{font-size:.82rem;line-height:1.4}
+  .chat-msg .user{color:#feca57;font-weight:500}
+  .chat-msg .gift{color:#ff6b6b}
+  .chat-input{padding:10px 14px;border-top:1px solid #252540;display:flex;gap:8px}
+  .chat-input input{flex:1;padding:8px 12px;border:none;border-radius:6px;background:#252540;color:#fff;font-size:.85rem;outline:none}
+  .chat-input input::placeholder{color:#666}
+  .chat-input button{background:#ff6b6b;border:none;color:#fff;padding:8px 14px;border-radius:6px;cursor:pointer;font-size:.8rem}
+  .recommend{margin-top:16px}
+  .recommend h3{font-size:.95rem;margin-bottom:10px}
+  .rec-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}
+  .rec-card{background:#16162a;border-radius:10px;overflow:hidden;cursor:pointer;transition:transform .2s}
+  .rec-card:hover{transform:translateY(-3px)}
+  .rec-card .thumb{aspect-ratio:16/9;background:linear-gradient(135deg,#252540,#353560);display:flex;align-items:center;justify-content:center;font-size:2rem;position:relative}
+  .rec-card .thumb .live-tag{position:absolute;top:6px;left:6px;background:#e74c3c;color:#fff;font-size:.65rem;padding:2px 6px;border-radius:3px}
+  .rec-card .thumb .viewer{position:absolute;bottom:6px;right:6px;background:rgba(0,0,0,.6);color:#fff;font-size:.65rem;padding:2px 6px;border-radius:3px}
+  .rec-card .rec-info{padding:8px 10px}
+  .rec-card .rec-info h4{font-size:.8rem;margin-bottom:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .rec-card .rec-info p{font-size:.7rem;color:#888}
+  .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%) translateY(100px);background:#ff6b6b;color:#fff;padding:10px 20px;border-radius:8px;font-size:.9rem;opacity:0;transition:all .3s;z-index:200}
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+</style>
+</head>
+<body>
+<nav class="navbar">
+  <div class="logo">🔴 星耀直播</div>
+  <div class="search-box"><span class="icon">🔍</span><input type="text" placeholder="搜索主播或直播间..."></div>
+  <div class="nav-links">
+    <a>首页</a><a>分类</a><a>排行榜</a><a>关注</a>
+    <button class="user-btn" onclick="toggleLogin()">登录</button>
+  </div>
+</nav>
+<div class="main">
+  <div class="sidebar-left">
+    <h3>热门分类</h3>
+    <div class="live-cat active">🎮 游戏直播</div>
+    <div class="live-cat">🎵 音乐才艺</div>
+    <div class="live-cat">💬 聊天交友</div>
+    <div class="live-cat">🏀 体育赛事</div>
+    <div class="live-cat">🎓 知识分享</div>
+    <div class="live-cat">🍳 美食烹饪</div>
+    <div class="live-cat">🎨 手工绘画</div>
+    <div class="live-cat">🐶 萌宠日常</div>
+  </div>
+  <div class="live-center">
+    <div class="video-player" id="videoPlayer">
+      <div class="live-badge">● LIVE</div>
+      <div class="viewer-count">👁 12.5万 人气</div>
+      <div class="play-btn" id="playBtn" onclick="togglePlay()">▶</div>
+    </div>
+    <div class="video-controls">
+      <button onclick="togglePlay()" id="ctrlPlay">▶</button>
+      <div class="progress" onclick="seek(event)"><div class="bar" id="progressBar"></div></div>
+      <span class="time" id="timeDisplay">01:24:36</span>
+      <button>🔊</button>
+      <button>⛶</button>
+    </div>
+    <div class="streamer-info">
+      <div class="avatar">🎮</div>
+      <div class="info"><h3>游戏大咖_小杰</h3><p>🔴 正在直播《黑神话：悟空》速通挑战</p></div>
+      <button class="btn-follow" id="followBtn" onclick="toggleFollow()">+ 关注</button>
+    </div>
+    <div class="gift-bar">
+      <button class="gift-item" onclick="sendGift('🌹','玫瑰',1)">🌹 玫瑰 ¥1</button>
+      <button class="gift-item" onclick="sendGift('🚀','火箭',100)">🚀 火箭 ¥100</button>
+      <button class="gift-item" onclick="sendGift('👑','皇冠',500)">👑 皇冠 ¥500</button>
+      <button class="gift-item" onclick="sendGift('💎','钻石',1000)">💎 钻石 ¥1000</button>
+      <button class="gift-item" onclick="sendGift('🎁','礼盒',50)">🎁 礼盒 ¥50</button>
+      <button class="gift-item" onclick="sendGift('❤️','爱心',5)">❤️ 爱心 ¥5</button>
+    </div>
+    <div class="recommend" style="padding:14px">
+      <h3>📺 推荐直播</h3>
+      <div class="rec-grid" id="recGrid"></div>
+    </div>
+  </div>
+  <div class="sidebar-right">
+    <div class="chat-header">💬 弹幕互动 (1,286)</div>
+    <div class="chat-messages" id="chatMessages"></div>
+    <div class="chat-input">
+      <input type="text" id="chatInput" placeholder="发弹幕参与互动..." onkeydown="if(event.key==='Enter')sendChat()">
+      <button onclick="sendChat()">发送</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+let isPlaying=false;
+let isFollowed=false;
+let progress=35;
+let danmaku=[
+{u:'小明',t:'主播技术真强！'},
+{u:'游戏达人',t:'这波操作666'},
+{u:'路人甲',t:'刚来，这是什么游戏？'},
+{u:'铁粉_01',t:'关注了关注了'},
+{u:'夜猫子',t:'深夜党报到'},
+{u:'萌萌哒',t:'主播声音好听'},
+{u:'老司机',t:'求带飞'},
+{u:'新手村',t:'这游戏多少钱？'},
+{u:'吃瓜群众',t:'打得漂亮！'},
+{u:'打赏大佬',t:'🚀 火箭 x1',gift:true}
+];
+const recData=[
+{id:1,title:'音乐才女_晓晓',cat:'音乐才艺',viewer:'8.2万',icon:'🎵'},
+{id:2,title:'美食探店_阿强',cat:'美食烹饪',viewer:'5.1万',icon:'🍳'},
+{id:3,title:'篮球解说_大伟',cat:'体育赛事',viewer:'15.3万',icon:'🏀'},
+{id:4,title:'萌宠日常_咪咪',cat:'萌宠日常',viewer:'3.8万',icon:'🐱'},
+{id:5,title:'编程教学_老陈',cat:'知识分享',viewer:'2.4万',icon:'💻'},
+{id:6,title:'手工达人_小美',cat:'手工绘画',viewer:'1.9万',icon:'🎨'}
+];
+function showToast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2000);}
+function togglePlay(){
+  isPlaying=!isPlaying;const btn=document.getElementById('playBtn');const ctrl=document.getElementById('ctrlPlay');
+  if(isPlaying){btn.style.display='none';ctrl.textContent='⏸';showToast('开始播放');}else{btn.style.display='flex';ctrl.textContent='▶';showToast('已暂停');}
+}
+function seek(e){const rect=e.currentTarget.getBoundingClientRect();const pct=(e.clientX-rect.left)/rect.width;progress=Math.round(pct*100);document.getElementById('progressBar').style.width=progress+'%';}
+function toggleFollow(){
+  isFollowed=!isFollowed;const btn=document.getElementById('followBtn');
+  if(isFollowed){btn.textContent='✓ 已关注';btn.classList.add('followed');showToast('关注成功');}else{btn.textContent='+ 关注';btn.classList.remove('followed');showToast('已取消关注');}
+}
+function toggleLogin(){showToast('登录功能开发中');}
+function sendGift(icon,name,price){showToast('送出 '+icon+' '+name+' ¥'+price);addDanmaku('我','送出 '+icon+' '+name+' x1',true);}
+function sendChat(){const inp=document.getElementById('chatInput');const v=inp.value.trim();if(!v)return;addDanmaku('我',v);inp.value='';}
+function addDanmaku(user,text,isGift){const box=document.getElementById('chatMessages');const div=document.createElement('div');div.className='chat-msg';div.innerHTML=isGift?'<span class="gift">'+user+' '+text+'</span>':'<span class="user">'+user+':</span> '+text;box.appendChild(div);box.scrollTop=box.scrollHeight;}
+function renderDanmaku(){const box=document.getElementById('chatMessages');box.innerHTML='';danmaku.forEach(d=>addDanmaku(d.u,d.t,d.gift));}
+function renderRec(){document.getElementById('recGrid').innerHTML=recData.map(r=>`<div class="rec-card" onclick="showToast('进入直播间：${r.title}')"><div class="thumb">${r.icon}<span class="live-tag">LIVE</span><span class="viewer">${r.viewer}</span></div><div class="rec-info"><h4>${r.title}</h4><p>${r.cat}</p></div></div>`).join('');}
+renderDanmaku();renderRec();
+</script>
+</body>
+</html>

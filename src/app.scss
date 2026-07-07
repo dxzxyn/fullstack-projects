@@ -1,0 +1,19 @@
+@use '@/styles/variables.scss' as *;
+
+page {
+  min-height: 100vh;
+  background-color: $color-bg-page;
+  color: $color-text-primary;
+  font-size: $font-size-md;
+  line-height: $line-height-normal;
+  -webkit-font-smoothing: antialiased;
+}
+
+view,
+text {
+  box-sizing: border-box;
+}
+
+image {
+  display: block;
+}

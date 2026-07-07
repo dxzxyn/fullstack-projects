@@ -1,0 +1,42 @@
+@use '@/styles/variables.scss' as *;
+
+.page {
+  min-height: 100vh;
+  padding: 0 $page-padding;
+  background: $color-bg-page;
+}
+
+.header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding-top: $spacing-lg;
+  padding-bottom: $spacing-md;
+}
+
+.title {
+  font-size: $font-size-xxl;
+  font-weight: $font-weight-bold;
+  color: $color-text-primary;
+}
+
+.count {
+  font-size: $font-size-sm;
+  color: $color-text-tertiary;
+}
+
+.grid {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0 -#{$spacing-sm};
+}
+
+.gridItem {
+  width: 50%;
+  padding: 0 $spacing-sm;
+  margin-bottom: $spacing-md;
+}
+
+.safeBottom {
+  height: 48rpx;
+}

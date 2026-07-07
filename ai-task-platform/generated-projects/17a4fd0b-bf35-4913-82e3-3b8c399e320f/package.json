@@ -1,0 +1,9 @@
+{
+  "name": "文档编写 - 自动生成的代码",
+  "private": true,
+  "version": "0.0.0",
+  "scripts": {
+    "dev": "node server.js",
+    "start": "node server.js"
+  }
+}

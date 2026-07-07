@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>极速商城 - 精选好物</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#f5f5f5;min-height:100vh}
+  .navbar{background:#1a1a2e;color:#fff;padding:0 24px;display:flex;align-items:center;justify-content:space-between;height:60px;position:sticky;top:0;z-index:100}
+  .navbar .logo{font-size:1.4rem;font-weight:700;letter-spacing:1px}
+  .navbar .nav-links{display:flex;gap:24px;align-items:center}
+  .navbar .nav-links a{color:#fff;text-decoration:none;font-size:.95rem;cursor:pointer;transition:opacity .2s}
+  .navbar .nav-links a:hover{opacity:.8}
+  .navbar .cart-btn{position:relative;background:none;border:none;color:#fff;cursor:pointer;font-size:1.1rem}
+  .navbar .cart-count{position:absolute;top:-8px;right:-10px;background:#e74c3c;color:#fff;font-size:.7rem;width:18px;height:18px;border-radius:50%;display:flex;align-items:center;justify-content:center}
+  .page{display:none;padding:24px;max-width:1200px;margin:0 auto}
+  .page.active{display:block}
+  .hero{background:linear-gradient(135deg,#667eea,#764ba2);color:#fff;text-align:center;padding:80px 20px;border-radius:16px;margin-bottom:32px}
+  .hero h1{font-size:2.8rem;margin-bottom:16px}
+  .hero p{font-size:1.15rem;opacity:.9}
+  .section-title{font-size:1.5rem;margin-bottom:20px;color:#1a1a2e}
+  .product-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:20px}
+  .product-card{background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 2px 12px rgba(0,0,0,.08);transition:transform .2s,box-shadow .2s}
+  .product-card:hover{transform:translateY(-4px);box-shadow:0 8px 24px rgba(0,0,0,.12)}
+  .product-img{height:180px;background:linear-gradient(135deg,#e0e7ff,#d1d5ff);display:flex;align-items:center;justify-content:center;font-size:3rem}
+  .product-info{padding:16px}
+  .product-info h3{font-size:1.05rem;margin-bottom:6px;color:#1a1a2e}
+  .product-info .desc{font-size:.85rem;color:#666;margin-bottom:10px;line-height:1.4}
+  .product-info .price{font-size:1.3rem;color:#e74c3c;font-weight:700;margin-bottom:10px}
+  .product-info .btn-add{width:100%;padding:10px;background:#1a1a2e;color:#fff;border:none;border-radius:8px;cursor:pointer;font-size:.9rem;transition:background .2s}
+  .product-info .btn-add:hover{background:#2d2d44}
+  .cart-item{display:flex;align-items:center;gap:16px;background:#fff;padding:16px;border-radius:12px;margin-bottom:12px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+  .cart-item .item-img{width:80px;height:80px;background:linear-gradient(135deg,#e0e7ff,#d1d5ff);border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:1.8rem}
+  .cart-item .item-info{flex:1}
+  .cart-item .item-info h4{font-size:1rem;margin-bottom:4px}
+  .cart-item .item-info .item-price{color:#e74c3c;font-weight:600}
+  .cart-item .qty-controls{display:flex;align-items:center;gap:8px}
+  .cart-item .qty-controls button{width:28px;height:28px;border:1px solid #ddd;background:#fff;border-radius:6px;cursor:pointer;font-size:1rem}
+  .cart-item .qty-controls span{min-width:24px;text-align:center}
+  .cart-item .btn-remove{background:none;border:none;color:#999;cursor:pointer;font-size:1.2rem;margin-left:8px}
+  .cart-summary{background:#fff;padding:20px;border-radius:12px;margin-top:16px;text-align:right}
+  .cart-summary .total{font-size:1.4rem;font-weight:700;color:#1a1a2e}
+  .cart-summary .btn-checkout{margin-top:12px;padding:12px 40px;background:#e74c3c;color:#fff;border:none;border-radius:8px;cursor:pointer;font-size:1rem}
+  .cart-summary .btn-checkout:disabled{background:#ccc;cursor:not-allowed}
+  .empty-state{text-align:center;padding:60px 20px;color:#999}
+  .empty-state .icon{font-size:4rem;margin-bottom:16px}
+  .form-group{margin-bottom:16px}
+  .form-group label{display:block;margin-bottom:6px;font-size:.9rem;color:#555}
+  .form-group input{width:100%;padding:10px 14px;border:1px solid #ddd;border-radius:8px;font-size:.95rem}
+  .form-group input:focus{outline:none;border-color:#667eea}
+  .btn-primary{padding:10px 28px;background:#1a1a2e;color:#fff;border:none;border-radius:8px;cursor:pointer;font-size:.95rem}
+  .toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(100px);background:#1a1a2e;color:#fff;padding:12px 24px;border-radius:8px;font-size:.9rem;opacity:0;transition:all .3s;z-index:200}
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  .modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:center;justify-content:center;z-index:150}
+  .modal-overlay.active{display:flex}
+  .modal{background:#fff;padding:32px;border-radius:16px;max-width:400px;width:90%;text-align:center}
+  .modal h2{margin-bottom:12px;color:#1a1a2e}
+  .modal p{color:#666;margin-bottom:20px}
+  @media(max-width:600px){.hero h1{font-size:2rem}.product-grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<nav class="navbar">
+  <div class="logo">⚡ 极速商城</div>
+  <div class="nav-links">
+    <a onclick="showPage('home')">首页</a>
+    <a onclick="showPage('cart')">购物车</a>
+    <a onclick="showPage('login')">我的</a>
+    <button class="cart-btn" onclick="showPage('cart')">🛒<span class="cart-count" id="cartCount">0</span></button>
+  </div>
+</nav>
+
+<div class="page active" id="page-home">
+  <div class="hero">
+    <h1>发现品质好物</h1>
+    <p>精选数码、家电、服饰，品质生活从这里开始</p>
+  </div>
+  <h2 class="section-title">🔥 热销推荐</h2>
+  <div class="product-grid" id="productGrid"></div>
+</div>
+
+<div class="page" id="page-cart">
+  <h2 class="section-title">🛒 购物车</h2>
+  <div id="cartList"></div>
+  <div class="cart-summary" id="cartSummary" style="display:none">
+    <div class="total">合计：¥<span id="cartTotal">0</span></div>
+    <button class="btn-checkout" onclick="checkout()">去结算</button>
+  </div>
+  <div class="empty-state" id="cartEmpty">
+    <div class="icon">🛒</div>
+    <p>购物车是空的，去首页选购吧</p>
+    <button class="btn-primary" onclick="showPage('home')" style="margin-top:16px">去购物</button>
+  </div>
+</div>
+
+<div class="page" id="page-login">
+  <h2 class="section-title">👤 个人中心</h2>
+  <div id="authArea">
+    <div style="max-width:360px;margin:0 auto;background:#fff;padding:32px;border-radius:16px">
+      <h3 style="text-align:center;margin-bottom:20px">登录 / 注册</h3>
+      <div class="form-group"><label>用户名</label><input type="text" id="loginUser" placeholder="请输入用户名"></div>
+      <div class="form-group"><label>密码</label><input type="password" id="loginPass" placeholder="请输入密码"></div>
+      <button class="btn-primary" style="width:100%" onclick="doLogin()">登录</button>
+      <p style="text-align:center;margin-top:12px;font-size:.85rem;color:#999">新用户输入用户名密码即自动注册</p>
+    </div>
+  </div>
+  <div id="profileArea" style="display:none;max-width:360px;margin:0 auto;background:#fff;padding:32px;border-radius:16px;text-align:center">
+    <div style="font-size:3rem;margin-bottom:12px">👤</div>
+    <h3 id="profileName" style="margin-bottom:8px"></h3>
+    <p style="color:#666;margin-bottom:20px">欢迎回来！</p>
+    <button class="btn-primary" onclick="doLogout()">退出登录</button>
+  </div>
+</div>
+
+<div class="modal-overlay" id="checkoutModal">
+  <div class="modal">
+    <h2>🎉 支付成功</h2>
+    <p>感谢您的购买！订单已生成。</p>
+    <button class="btn-primary" onclick="closeModal()">继续购物</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const products = [
+  {id:1,name:'iPhone 15 Pro',desc:'A17 Pro芯片，钛金属边框，4800万像素',price:7999,icon:'📱'},
+  {id:2,name:'MacBook Air M3',desc:'13.6英寸Liquid视网膜屏，18小时续航',price:8999,icon:'💻'},
+  {id:3,name:'Sony WH-1000XM5',desc:'行业领先降噪，30小时续航，佩戴舒适',price:2499,icon:'🎧'},
+  {id:4,name:'iPad Air 5',desc:'M1芯片，10.9英寸全面屏，支持Apple Pencil',price:4399,icon:'📱'},
+  {id:5,name:'AirPods Pro 2',desc:'H2芯片，自适应降噪，空间音频',price:1899,icon:'🎧'},
+  {id:6,name:'Nintendo Switch OLED',desc:'7英寸OLED屏，64GB存储， Joy-Con手柄',price:2099,icon:'🎮'},
+  {id:7,name:'Dyson V12 Detect',desc:'激光探测，压电式声学传感，60分钟续航',price:4499,icon:'🏠'},
+  {id:8,name:'Kindle Paperwhite 5',desc:'6.8英寸护眼屏，冷暖色温调节，防水设计',price:1099,icon:'📚'}
+];
+
+function getCart(){return JSON.parse(localStorage.getItem('cart')||'[]');}
+function saveCart(cart){localStorage.setItem('cart',JSON.stringify(cart));updateCartCount();}
+function getUser(){return JSON.parse(localStorage.getItem('user')||'null');}
+function saveUser(user){localStorage.setItem('user',JSON.stringify(user));updateAuthUI();}
+
+function showToast(msg){
+  const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'),2000);
+}
+function showPage(name){
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.getElementById('page-'+name).classList.add('active');
+  if(name==='cart')renderCart();
+  if(name==='login')updateAuthUI();
+}
+function updateCartCount(){
+  const cart=getCart();
+  const count=cart.reduce((s,i)=>s+i.qty,0);
+  document.getElementById('cartCount').textContent=count;
+}
+function addToCart(pid){
+  const cart=getCart();const idx=cart.findIndex(i=>i.id===pid);
+  if(idx>=0){cart[idx].qty++;}else{const p=products.find(x=>x.id===pid);cart.push({id:p.id,name:p.name,price:p.price,icon:p.icon,qty:1});}
+  saveCart(cart);showToast('已加入购物车');
+}
+function renderProducts(){
+  const grid=document.getElementById('productGrid');
+  grid.innerHTML=products.map(p=>`
+    <div class="product-card">
+      <div class="product-img">${p.icon}</div>
+      <div class="product-info">
+        <h3>${p.name}</h3>
+        <p class="desc">${p.desc}</p>
+        <div class="price">¥${p.price.toLocaleString()}</div>
+        <button class="btn-add" onclick="addToCart(${p.id})">加入购物车</button>
+      </div>
+    </div>
+  `).join('');
+}
+function renderCart(){
+  const cart=getCart();const list=document.getElementById('cartList');
+  const empty=document.getElementById('cartEmpty');const sum=document.getElementById('cartSummary');
+  if(cart.length===0){list.innerHTML='';empty.style.display='block';sum.style.display='none';return;}
+  empty.style.display='none';sum.style.display='block';
+  list.innerHTML=cart.map((item,i)=>`
+    <div class="cart-item">
+      <div class="item-img">${item.icon}</div>
+      <div class="item-info"><h4>${item.name}</h4><div class="item-price">¥${item.price.toLocaleString()}</div></div>
+      <div class="qty-controls">
+        <button onclick="changeQty(${i},-1)">−</button><span>${item.qty}</span><button onclick="changeQty(${i},1)">+</button>
+      </div>
+      <button class="btn-remove" onclick="removeItem(${i})">🗑</button>
+    </div>
+  `).join('');
+  const total=cart.reduce((s,i)=>s+i.price*i.qty,0);
+  document.getElementById('cartTotal').textContent=total.toLocaleString();
+}
+function changeQty(idx,delta){
+  const cart=getCart();cart[idx].qty+=delta;
+  if(cart[idx].qty<=0)cart.splice(idx,1);
+  saveCart(cart);renderCart();
+}
+function removeItem(idx){const cart=getCart();cart.splice(idx,1);saveCart(cart);renderCart();showToast('已删除');}
+function checkout(){
+  localStorage.removeItem('cart');saveCart([]);renderCart();
+  document.getElementById('checkoutModal').classList.add('active');
+}
+function closeModal(){document.getElementById('checkoutModal').classList.remove('active');showPage('home');}
+function doLogin(){
+  const u=document.getElementById('loginUser').value.trim();const p=document.getElementById('loginPass').value.trim();
+  if(!u||!p){showToast('请填写完整信息');return;}
+  saveUser({name:u});showToast('登录成功');
+}
+function doLogout(){localStorage.removeItem('user');updateAuthUI();showToast('已退出');}
+function updateAuthUI(){
+  const user=getUser();
+  document.getElementById('authArea').style.display=user?'none':'block';
+  document.getElementById('profileArea').style.display=user?'block':'none';
+  if(user)document.getElementById('profileName').textContent=user.name;
+}
+renderProducts();updateCartCount();
+</script>
+</body>
+</html>

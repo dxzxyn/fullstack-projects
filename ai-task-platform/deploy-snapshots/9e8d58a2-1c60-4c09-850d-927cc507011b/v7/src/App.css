@@ -1,0 +1,41 @@
+.app {
+  min-height: 100vh;
+}
+
+.navbar {
+  background: #333;
+  padding: 1rem 2rem;
+  display: flex;
+  gap: 2rem;
+}
+
+.nav-link {
+  color: white;
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.nav-link:hover {
+  color: #61dafb;
+}
+
+.main-content {
+  padding: 2rem;
+  max-width: 1200px;
+  margin: 0 auto;
+}
+
+.home, .about {
+  text-align: center;
+  padding: 3rem 0;
+}
+
+h1 {
+  color: #333;
+  margin-bottom: 1rem;
+}
+
+p {
+  color: #666;
+  font-size: 1.1rem;
+}

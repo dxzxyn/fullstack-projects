@@ -1,0 +1,180 @@
+@use '@/styles/variables.scss' as *;
+
+.card {
+  display: flex;
+  padding: $spacing-md;
+  background: $color-bg-card;
+  border-radius: $radius-lg;
+  box-shadow: $shadow-card;
+  margin-bottom: $spacing-md;
+  transition: all $transition-base;
+
+  &:active {
+    transform: scale(0.99);
+    opacity: 0.95;
+  }
+}
+
+.cover {
+  width: 200rpx;
+  height: 200rpx;
+  border-radius: $radius-md;
+  flex-shrink: 0;
+  background-color: $color-bg-hover;
+}
+
+.content {
+  flex: 1;
+  margin-left: $spacing-md;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-width: 0;
+}
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.name {
+  font-size: $font-size-lg;
+  font-weight: $font-weight-semibold;
+  color: $color-text-primary;
+  @include text-ellipsis;
+  flex: 1;
+  padding-right: $spacing-sm;
+}
+
+.favoriteBtn {
+  width: 56rpx;
+  height: 56rpx;
+  border-radius: $radius-round;
+  background: $color-bg-page;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: all $transition-fast;
+
+  &:active {
+    transform: scale(0.92);
+  }
+}
+
+.favoriteActive {
+  background: $color-accent-light;
+}
+
+.favoriteIcon {
+  font-size: 28rpx;
+  color: $color-text-tertiary;
+}
+
+.favoriteActive .favoriteIcon {
+  color: $color-accent;
+}
+
+.meta {
+  display: flex;
+  align-items: center;
+  margin-top: $spacing-xs;
+}
+
+.rating {
+  font-size: $font-size-md;
+  font-weight: $font-weight-semibold;
+  color: $color-accent;
+}
+
+.price {
+  font-size: $font-size-sm;
+  color: $color-text-secondary;
+}
+
+.distance {
+  font-size: $font-size-sm;
+  color: $color-text-tertiary;
+}
+
+.divider {
+  font-size: $font-size-sm;
+  color: $color-text-disabled;
+  margin: 0 $spacing-xs;
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  margin-top: $spacing-xs;
+}
+
+.tag {
+  font-size: $font-size-xs;
+  color: $color-primary;
+  background: $color-tag-bg;
+  padding: 4rpx 12rpx;
+  border-radius: $radius-xs;
+  margin-right: $spacing-xs;
+  margin-bottom: $spacing-xs;
+}
+
+.desc {
+  font-size: $font-size-sm;
+  color: $color-text-secondary;
+  margin-top: $spacing-xs;
+  @include text-ellipsis-multi(1);
+}
+
+// 垂直布局（收藏页双列）
+.cardVertical {
+  width: 100%;
+  background: $color-bg-card;
+  border-radius: $radius-lg;
+  box-shadow: $shadow-card;
+  overflow: hidden;
+  position: relative;
+  transition: all $transition-base;
+
+  &:active {
+    transform: scale(0.98);
+    opacity: 0.95;
+  }
+}
+
+.coverVertical {
+  width: 100%;
+  height: 320rpx;
+  background-color: $color-bg-hover;
+}
+
+.contentVertical {
+  padding: $spacing-md;
+}
+
+.nameVertical {
+  font-size: $font-size-md;
+  font-weight: $font-weight-semibold;
+  color: $color-text-primary;
+  @include text-ellipsis;
+}
+
+.metaVertical {
+  display: flex;
+  align-items: center;
+  margin-top: $spacing-xs;
+}
+
+.tagsVertical {
+  display: flex;
+  flex-wrap: wrap;
+  margin-top: $spacing-xs;
+}
+
+.cardVertical .favoriteBtn {
+  position: absolute;
+  top: $spacing-sm;
+  right: $spacing-sm;
+  background: rgba(255, 255, 255, 0.9);
+}

@@ -1,0 +1,394 @@
+// Prisma Schema for AI Task Platform
+// 数据库模型设计 - SQLite 兼容版本
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// 用户模型
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  username  String   @unique
+  password  String
+  avatar    String?
+  role      String   @default("USER")
+  status    String   @default("ACTIVE")
+
+  // 关联
+  tasks         Task[]
+  assignedTasks Task[] @relation("AssignedTasks")
+  projects      ProjectMember[]
+  comments      Comment[]
+  activities    Activity[]
+  notifications Notification[]
+  codeProjects  CodeProject[]
+  codeExecutions CodeExecution[]
+
+  // 时间戳
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("users")
+}
+
+// 项目模型
+model Project {
+  id          String    @id @default(uuid())
+  name        String
+  description String?
+  status      String @default("ACTIVE")
+
+  // 关联
+  members  ProjectMember[]
+  tasks    Task[]
+
+  // 时间戳
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("projects")
+}
+
+// 项目成员关联表
+model ProjectMember {
+  id     String @id @default(uuid())
+  role   String @default("MEMBER")
+
+  // 外键
+  userId    String
+  projectId String
+
+  // 关联
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  // 时间戳
+  joinedAt DateTime @default(now())
+
+  @@unique([userId, projectId])
+  @@map("project_members")
+}
+
+// 任务模型
+model Task {
+  id          String   @id @default(uuid())
+  title       String
+  description String?
+  status      String @default("TODO")
+  priority    String @default("MEDIUM")
+
+  // AI相关字段
+  aiGenerated    Boolean @default(false)
+  aiConfidence   Float?
+  aiSuggestions  String?
+
+  // 时间字段
+  dueDate   DateTime?
+  startDate DateTime?
+  completedAt DateTime?
+
+  // 外键
+  creatorId   String
+  assigneeId  String?
+  projectId   String?
+  parentId    String?
+
+  // 关联
+  creator   User    @relation(fields: [creatorId], references: [id])
+  assignee  User?   @relation("AssignedTasks", fields: [assigneeId], references: [id])
+  project   Project? @relation(fields: [projectId], references: [id])
+  parent    Task?   @relation("SubTasks", fields: [parentId], references: [id])
+  subTasks  Task[]  @relation("SubTasks")
+  comments  Comment[]
+  activities Activity[]
+  tags      TaskTag[]
+
+  // 时间戳
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status])
+  @@index([priority])
+  @@index([dueDate])
+  @@index([creatorId])
+  @@index([assigneeId])
+  @@map("tasks")
+}
+
+// 标签模型
+model Tag {
+  id    String @id @default(uuid())
+  name  String @unique
+  color String @default("#3B82F6")
+
+  // 关联
+  tasks TaskTag[]
+
+  @@map("tags")
+}
+
+// 任务标签关联表
+model TaskTag {
+  taskId String
+  tagId  String
+
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  tag  Tag  @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([taskId, tagId])
+  @@map("task_tags")
+}
+
+// 评论模型
+model Comment {
+  id      String @id @default(uuid())
+  content String
+
+  // 外键
+  taskId String
+  userId String
+
+  // 关联
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id])
+
+  // 时间戳
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("comments")
+}
+
+// 活动日志模型
+model Activity {
+  id          String @id @default(uuid())
+  action      String
+  description String?
+  metadata    String?
+
+  // 外键
+  userId String
+  taskId String?
+
+  // 关联
+  user User  @relation(fields: [userId], references: [id])
+  task Task? @relation(fields: [taskId], references: [id])
+
+  // 时间戳
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([taskId])
+  @@map("activities")
+}
+
+// 通知模型
+model Notification {
+  id      String @id @default(uuid())
+  title   String
+  content String
+  type    String
+  read    Boolean @default(false)
+
+  // 外键
+  userId String
+
+  // 关联
+  user User @relation(fields: [userId], references: [id])
+
+  // 时间戳
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@map("notifications")
+}
+
+// 代码项目模型
+model CodeProject {
+  id          String @id @default(uuid())
+  name        String
+  description String?
+  language    String
+
+  // 外键
+  userId String
+
+  // 关联
+  user  User      @relation(fields: [userId], references: [id])
+  files CodeFile[]
+
+  // 时间戳
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@map("code_projects")
+}
+
+// 代码文件模型
+model CodeFile {
+  id             String  @id @default(uuid())
+  filename       String
+  language       String
+  code           String
+  description    String?
+  testCode       String?
+  lastExecutedAt DateTime?
+  executionCount Int     @default(0)
+
+  // 外键
+  projectId String
+
+  // 关联
+  project    CodeProject    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  executions CodeExecution[]
+
+  // 时间戳
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([projectId])
+  @@map("code_files")
+}
+
+// 代码执行记录模型
+model CodeExecution {
+  id            String  @id @default(uuid())
+  code          String
+  language      String
+  success       Boolean
+  output        String?
+  error         String?
+  executionTime Int
+  testResults   String? // JSON格式存储测试结果
+
+  // 外键
+  userId String
+  fileId String?
+
+  // 关联
+  user User      @relation(fields: [userId], references: [id])
+  file CodeFile? @relation(fields: [fileId], references: [id])
+
+  // 时间戳
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([fileId])
+  @@map("code_executions")
+}
+
+// 任务执行日志模型
+model TaskExecutionLog {
+  id      String @id @default(uuid())
+  logs    String // 执行日志内容
+  result  String? // 执行结果（JSON）
+  error   String? // 错误信息
+  status  String // pending, running, completed, failed
+
+  // 外键
+  taskId String
+
+  // 时间戳
+  createdAt DateTime @default(now())
+
+  @@index([taskId])
+  @@map("task_execution_logs")
+}
+
+// 任务执行记录模型（持久化任务状态）
+model TaskExecution {
+  id          String   @id @default(uuid())
+  taskId      String
+  projectId   String
+  type        String   // code-generation / dependency-install / build / deploy
+  status      String   // pending / queued / running / completed / failed / cancelled / timeout
+  progress    Int      @default(0)
+  logs        String   @default("[]") // JSON数组
+  result      String?  // JSON
+  error       String?
+  startedAt   DateTime?
+  completedAt DateTime?
+  cancelledAt DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([taskId])
+  @@index([projectId])
+  @@index([status])
+  @@map("task_executions")
+}
+
+// 工作流定义模型
+model WorkflowDefinition {
+  id          String @id @default(uuid())
+  name        String
+  description String?
+  nodes       String // JSON格式存储节点定义
+  globalConfig String // JSON格式存储全局配置
+  
+  // 关联
+  instances WorkflowInstance[]
+  
+  // 时间戳
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  @@map("workflow_definitions")
+}
+
+// 工作流实例模型
+model WorkflowInstance {
+  id         String @id @default(uuid())
+  status     String // PENDING, RUNNING, COMPLETED, FAILED, CANCELLED
+  context    String // JSON格式存储上下文
+  nodeStates String // JSON格式存储节点状态
+  logs       String // JSON格式存储日志
+  
+  // 外键
+  workflowId String
+  projectId  String
+  
+  // 关联
+  workflow WorkflowDefinition @relation(fields: [workflowId], references: [id])
+  
+  // 时间戳
+  startTime DateTime?
+  endTime   DateTime?
+  createdAt DateTime @default(now())
+  
+  @@index([workflowId])
+  @@index([projectId])
+  @@map("workflow_instances")
+}
+
+// 部署记录模型
+model Deployment {
+  id            String   @id @default(uuid())
+  projectId     String
+  environment   String   @default("dev")
+  containerId   String?
+  imageTag      String?
+  port          Int?
+  url           String
+  status        String   // running / stopped / error
+  version       Int      @default(1)
+  previousId    String?
+  snapshotPath  String?
+  buildOutput   String?
+  error         String?
+  healthCheckAt DateTime?
+  createdAt     DateTime @default(now())
+  stoppedAt     DateTime?
+  updatedAt     DateTime @updatedAt
+
+  @@index([projectId])
+  @@index([environment])
+  @@map("deployments")
+}
