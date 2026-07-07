@@ -145,3 +145,21 @@ export function post<T = any>(
 ): Promise<T> {
   return request<T>({ url, method: 'POST', data, ...options })
 }
+
+/** PUT 请求 */
+export function put<T = any>(
+  url: string,
+  data?: Record<string, any>,
+  options?: Partial<RequestOptions>
+): Promise<T> {
+  return request<T>({ url, method: 'PUT', data, ...options })
+}
+
+/** DELETE 请求 */
+export function del<T = any>(
+  url: string,
+  data?: Record<string, any>,
+  options?: Partial<RequestOptions>
+): Promise<T> {
+  return request<T>({ url, method: 'DELETE', data, ...options })
+}
