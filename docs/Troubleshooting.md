@@ -1684,3 +1684,4 @@ node dist/src/main
 | 2026-07-07 | 实现每日轻食灵感推荐：扩展 Restaurant 模型新增 `specialOffer` / `specialOfferEnd`；修复 NestJS 路由顺序导致 `/api/restaurants/daily-inspiration` 被错误匹配为详情接口；移除种子 JSON 的 UTF-8 BOM 使 `prisma db seed` 成功；后端接口测试通过；前端 `mini-app/src/pages/index/index.vue` 已接入推荐卡片与横向滚动展示 |
 | 2026-07-07 | 修复首页"每日轻食灵感"推荐卡片无法横向滑动：为 `scroll-view` 显式绑定 `:scroll-x="true"` / `:enable-flex="true"`，并将 `.daily-card-list` 改为 `display: inline-flex` + `width: 100%`，卡片宽度从 280rpx 调整为 360rpx |
 | 2026-07-07 | 优化种子数据：将 `hz-001` 的 `createdAt` 调整为 2026-01-10，`hz-002` 的 `createdAt` 调整为 2026-06-22，使"今日特惠"与"高分新店"推荐分别展示不同门店 |
+| 2026-07-07 | 统一替换食记评分文案：PRD 与代码中残留的"夯 / 顶级 / NPC / 拉完了"全部替换为"惊艳之作 / 值得一试 / 中规中矩 / 避雷勿入"；检查数据库中无旧评分数据残留 |
