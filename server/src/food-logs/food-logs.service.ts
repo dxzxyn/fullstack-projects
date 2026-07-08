@@ -1,11 +1,15 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common'
 import { PrismaService } from '../prisma/prisma.service'
+import { UsersService } from '../users/users.service'
 import { CreateFoodLogDto } from './dto/create-food-log.dto'
 import { QueryFoodLogDto } from './dto/query-food-log.dto'
 
 @Injectable()
 export class FoodLogsService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private usersService: UsersService,
+  ) {}
 
   async create(dto: CreateFoodLogDto) {
     // 确保用户存在（与收藏逻辑保持一致，使用本地临时 userId）
@@ -66,6 +70,14 @@ export class FoodLogsService {
         },
       },
     })
+
+    // 发布食记奖励积分
+    await this.usersService.addPoints(
+      dto.userId,
+      10,
+      'publish_food_log',
+      '发布食记',
+    )
 
     return foodLog
   }

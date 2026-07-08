@@ -110,7 +110,50 @@ export class UsersService {
       create: { id: userId, ...data },
     })
 
+    // 首次设置健康目标奖励积分
+    if (dto.dailyCalorieGoal !== undefined) {
+      const hasGoalPoints = await this.hasPointAction(userId, 'set_goal')
+      if (!hasGoalPoints) {
+        await this.addPoints(userId, 5, 'set_goal', '设置健康目标')
+      }
+    }
+
     return user
+  }
+
+  /**
+   * 增加用户积分
+   */
+  async addPoints(
+    userId: string,
+    points: number,
+    action: string,
+    description?: string,
+  ) {
+    await this.prisma.user.upsert({
+      where: { id: userId },
+      update: {},
+      create: { id: userId },
+    })
+
+    return this.prisma.pointRecord.create({
+      data: {
+        userId,
+        points,
+        action,
+        description: description || action,
+      },
+    })
+  }
+
+  /**
+   * 检查用户是否已有某类积分记录
+   */
+  async hasPointAction(userId: string, action: string) {
+    const count = await this.prisma.pointRecord.count({
+      where: { userId, action },
+    })
+    return count > 0
   }
 
   /**

@@ -1688,3 +1688,5 @@ node dist/src/main
 | 2026-07-07 | 扩充每日推荐候选池：给 `hz-003` 添加特惠，将 `hz-004` / `hz-005` / `hz-006` 临时调整为已开业并补充新店/特惠属性；优化 `RestaurantsService.getDailyInspiration` 逻辑，避免同一家店同时占用"今日特惠"和"高分新店"两个推荐位 |
 | 2026-07-07 | 实现个人中心首页：后端新增 Users 模块（`GET/PUT /api/users/me`、`GET /api/users/:userId/achievements`），前端重写 `mine.vue`，展示用户信息、收藏/食记/积分/成就统计、今日卡路里进度条及功能入口 |
 | 2026-07-07 | 修复个人中心编辑 500 错误：`mini-app/src/api/user.ts` 中 `updateUserProfile` 未将 `userId` 放入 `params`，导致后端 `upsert` 的 `where.id` 为 `undefined`；修正为 `put('/api/users/me', data, { params: { userId } })` |
+| 2026-07-08 | 新增「我的食记」独立页面 `pages/mine/food-logs.vue`，从个人中心进入，按时间轴展示用户食记 |
+| 2026-07-08 | 实现绿叶积分获取逻辑：发布食记 +10 分、首次收藏餐厅 +5 分、首次设置健康目标 +5 分；`FoodLogsService` / `FavoritesService` / `UsersService` 分别调用 `UsersService.addPoints` |

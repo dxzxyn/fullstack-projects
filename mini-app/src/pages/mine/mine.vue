@@ -90,7 +90,7 @@ function goToFavorites() {
 }
 
 function goToFoodLogs() {
-  uni.switchTab({ url: '/pages/foodlog/foodlog' })
+  uni.navigateTo({ url: '/pages/mine/food-logs' })
 }
 
 function goToAchievements() {
