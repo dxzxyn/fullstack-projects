@@ -1690,3 +1690,4 @@ node dist/src/main
 | 2026-07-07 | 修复个人中心编辑 500 错误：`mini-app/src/api/user.ts` 中 `updateUserProfile` 未将 `userId` 放入 `params`，导致后端 `upsert` 的 `where.id` 为 `undefined`；修正为 `put('/api/users/me', data, { params: { userId } })` |
 | 2026-07-08 | 新增「我的食记」独立页面 `pages/mine/food-logs.vue`，从个人中心进入，按时间轴展示用户食记 |
 | 2026-07-08 | 实现绿叶积分获取逻辑：发布食记 +10 分、首次收藏餐厅 +5 分、首次设置健康目标 +5 分；`FoodLogsService` / `FavoritesService` / `UsersService` 分别调用 `UsersService.addPoints` |
+| 2026-07-08 | 修复「我的食记」页面白屏显示 `pages/mine/food-logs.wxml`：uni-app 增量编译未重新生成新页面 WXML，清理 `dist/dev/mp-weixin` 后重新完整编译解决 |
