@@ -19,6 +19,7 @@ export interface Restaurant {
   lat?: number
   lng?: number
   distance?: number | null
+  matchScore?: number
   description?: string
   createdAt: string
   updatedAt: string
@@ -50,6 +51,7 @@ export interface RestaurantQueryParams {
   maxPrice?: number
   lat?: number
   lng?: number
+  userId?: string
   sortBy?: 'rating' | 'healthScore' | 'priceMin' | 'createdAt' | 'distance'
   sortOrder?: 'asc' | 'desc'
 }
@@ -70,6 +72,8 @@ export interface FoodLog {
   rating: FoodLogRating
   diary?: string
   calories?: number
+  likeCount: number
+  isLiked?: boolean
   logDate: string
   createdAt: string
   updatedAt: string

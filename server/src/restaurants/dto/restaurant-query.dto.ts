@@ -30,6 +30,10 @@ export class RestaurantQueryDto {
 
   @IsOptional()
   @IsString()
+  userId?: string;
+
+  @IsOptional()
+  @IsString()
   district?: string;
 
   @IsOptional()

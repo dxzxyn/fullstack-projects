@@ -9,6 +9,8 @@ export class UploadService implements OnModuleInit {
   private bucketName: string
 
   constructor(private config: ConfigService) {
+    const publicUrl = this.config.get<string>('MINIO_PUBLIC_URL')
+    console.log('[UploadService] MINIO_PUBLIC_URL =', publicUrl)
     this.client = new Minio.Client({
       endPoint: this.config.get<string>('MINIO_ENDPOINT') || 'localhost',
       port: Number(this.config.get<string>('MINIO_PORT') || 9002),
@@ -39,16 +41,16 @@ export class UploadService implements OnModuleInit {
     }
   }
 
-  async uploadFile(file: Express.Multer.File): Promise<string> {
+  async uploadFile(file: Express.Multer.File, prefix = 'food-logs'): Promise<string> {
     const ext = extname(file.originalname) || '.png'
-    const key = `food-logs/${Date.now()}-${Math.random().toString(36).slice(2)}${ext}`
+    const key = `${prefix}/${Date.now()}-${Math.random().toString(36).slice(2)}${ext}`
     await this.client.putObject(this.bucketName, key, file.buffer, file.size, {
       'Content-Type': file.mimetype,
     })
     return `${this.config.get<string>('MINIO_PUBLIC_URL') || `http://localhost:${this.config.get<string>('MINIO_PORT') || 9002}`}/${this.bucketName}/${key}`
   }
 
-  async uploadFiles(files: Express.Multer.File[]): Promise<string[]> {
-    return Promise.all(files.map((file) => this.uploadFile(file)))
+  async uploadFiles(files: Express.Multer.File[], prefix?: string): Promise<string[]> {
+    return Promise.all(files.map((file) => this.uploadFile(file, prefix)))
   }
 }

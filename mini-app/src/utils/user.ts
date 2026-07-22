@@ -1,18 +1,54 @@
-const USER_ID_KEY = 'hz_light_food_user_id'
+import { useUserStore } from '@/store'
+import { weappLogin } from '@/api/auth'
 
-function generateId(): string {
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
-    const r = (Math.random() * 16) | 0
-    const v = c === 'x' ? r : (r & 0x3) | 0x8
-    return v.toString(16)
+// get current logged-in user id from store; empty string if not logged in
+export function getUserId(): string {
+  const userStore = useUserStore()
+  return userStore.userInfo?.id || ''
+}
+
+// check whether user is logged in
+export function isLoggedIn(): boolean {
+  return !!getUserId()
+}
+
+// perform silent WeChat mini-program login
+// 1. call wx.login to get code
+// 2. call backend /api/auth/weapp
+// 3. save user info to Pinia store (persisted)
+export function ensureWeappLogin(force = false): Promise<{ id: string; isNewUser: boolean }> {
+  const userStore = useUserStore()
+
+  if (!force && userStore.userInfo?.id) {
+    return Promise.resolve({ id: userStore.userInfo.id, isNewUser: false })
+  }
+
+  return new Promise((resolve, reject) => {
+    uni.login({
+      provider: 'weixin',
+      success: async (res) => {
+        if (!res.code) {
+          reject(new Error('weapp login failed: no code'))
+          return
+        }
+
+        try {
+          const { user, isNewUser } = await weappLogin({ code: res.code })
+          userStore.setUserInfo(user)
+          resolve({ id: user.id, isNewUser })
+        } catch (error: any) {
+          reject(new Error(error.message || 'login request failed'))
+        }
+      },
+      fail: (err) => {
+        reject(new Error(err.errMsg || 'weapp login call failed'))
+      },
+    })
   })
 }
 
-export function getUserId(): string {
-  let userId = uni.getStorageSync<string>(USER_ID_KEY)
-  if (!userId) {
-    userId = generateId()
-    uni.setStorageSync(USER_ID_KEY, userId)
-  }
-  return userId
+// get user info object; null if not logged in
+export function getUserInfo() {
+  const userStore = useUserStore()
+  return userStore.userInfo
 }

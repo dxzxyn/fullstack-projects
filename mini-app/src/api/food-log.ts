@@ -1,6 +1,8 @@
-import { get, post, request } from './request'
-import { API_BASE_URL } from '@/config'
+import { get, post, put, del, request } from './request'
+import { uploadImage } from './upload'
 import type { FoodLog, FoodLogListResponse, FoodLogRating } from '@/types/restaurant'
+
+export { uploadImage }
 
 export interface CreateFoodLogData {
   userId: string
@@ -12,55 +14,79 @@ export interface CreateFoodLogData {
   calories?: number
 }
 
-/** 上传单张图片到 MinIO */
-export function uploadImage(filePath: string): Promise<{ url: string }> {
-  return new Promise((resolve, reject) => {
-    uni.uploadFile({
-      url: `${API_BASE_URL}/api/upload`,
-      filePath,
-      name: 'file',
-      timeout: 30000,
-      success: (res) => {
-        try {
-          const data = JSON.parse(res.data)
-          if (data.code === 0) {
-            resolve(data.data)
-          } else {
-            uni.showToast({ title: data.message || '上传失败', icon: 'none' })
-            reject(new Error(data.message || '上传失败'))
-          }
-        } catch {
-          reject(new Error('上传响应解析失败'))
-        }
-      },
-      fail: (err) => {
-        const rawMsg = err?.errMsg || ''
-        const message = rawMsg.includes('timeout') || rawMsg.includes('超时')
-          ? '图片上传超时，请重试'
-          : rawMsg || '图片上传失败'
-        uni.showToast({ title: message, icon: 'none' })
-        reject(new Error(message))
-      },
-    })
-  })
+export interface UpdateFoodLogData {
+  restaurantId?: string
+  dishId?: string
+  photos?: string[]
+  rating?: FoodLogRating
+  diary?: string
+  calories?: number
+}
+
+export interface UnlockedAchievementInfo {
+  code: string
+  name: string
+  description: string
+  icon: string
+}
+
+export interface FoodLogReward {
+  points: number
+  unlockedAchievements: UnlockedAchievementInfo[]
+}
+
+export interface CreateFoodLogResult {
+  foodLog: FoodLog
+  reward: FoodLogReward
 }
 
 /** 创建食记 */
-export function createFoodLog(data: CreateFoodLogData): Promise<FoodLog> {
-  return post<FoodLog>('/api/food-logs', data)
+export function createFoodLog(data: CreateFoodLogData): Promise<CreateFoodLogResult> {
+  return post<CreateFoodLogResult>('/api/food-logs', data)
 }
 
 /** 查询食记列表 */
 export function getFoodLogs(params: {
   userId?: string
   restaurantId?: string
+  currentUserId?: string
   page?: number
   pageSize?: number
 }): Promise<FoodLogListResponse> {
   return get<FoodLogListResponse>('/api/food-logs', params)
 }
 
+/** 查询食记详情 */
+export function getFoodLogDetail(id: string, currentUserId: string): Promise<FoodLog> {
+  return get<FoodLog>(`/api/food-logs/${id}`, { currentUserId })
+}
+
+/** 更新食记 */
+export function updateFoodLog(
+  id: string,
+  userId: string,
+  data: UpdateFoodLogData,
+): Promise<FoodLog> {
+  return put<FoodLog>(`/api/food-logs/${id}`, data, { params: { userId } })
+}
+
 /** 删除食记 */
-export function deleteFoodLog(id: string) {
-  return request({ url: `/api/food-logs/${id}`, method: 'DELETE' })
+export function deleteFoodLog(id: string, userId: string) {
+  return del(`/api/food-logs/${id}`, undefined, { params: { userId } })
+}
+
+export interface LikeFoodLogResult {
+  success: boolean
+  alreadyLiked?: boolean
+  authorReward?: FoodLogReward
+}
+
+/** 点赞食记 */
+export function likeFoodLog(id: string, userId: string): Promise<LikeFoodLogResult> {
+  return post<LikeFoodLogResult>(`/api/food-logs/${id}/like`, { userId })
+}
+
+/** 取消点赞 */
+export function unlikeFoodLog(id: string, userId: string): Promise<{ success: boolean; notLiked?: boolean }> {
+  return del<{ success: boolean; notLiked?: boolean }>(`/api/food-logs/${id}/like`, undefined, { params: { userId } })
 }

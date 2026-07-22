@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
-import { onPullDownRefresh, onReachBottom } from '@dcloudio/uni-app'
-import { getFoodLogs } from '@/api/food-log'
+import { onShow, onPullDownRefresh, onReachBottom } from '@dcloudio/uni-app'
+import { getFoodLogs, likeFoodLog, unlikeFoodLog } from '@/api/food-log'
 import { getUserId } from '@/utils/user'
+import { normalizeImageUrl, normalizeImageUrls } from '@/utils/image'
+import LocalImage from '@/components/LocalImage.vue'
 import { RATING_CONFIG } from '@/config'
 import type { FoodLog, FoodLogRating } from '@/types/restaurant'
 
@@ -36,6 +38,7 @@ async function loadFoodLogs(reset = false) {
   try {
     const res = await getFoodLogs({
       userId: getUserId(),
+      currentUserId: getUserId(),
       page: page.value,
       pageSize: pageSize.value,
     })
@@ -90,9 +93,8 @@ function formatRatingLabel(value: FoodLogRating) {
   return RATING_CONFIG[value]?.label || value
 }
 
-function goToDetail(restaurantId?: string) {
-  if (!restaurantId) return
-  uni.navigateTo({ url: `/pages/detail/detail?id=${restaurantId}` })
+function goToFoodLogDetail(logId: string) {
+  uni.navigateTo({ url: `/pages/mine/food-log-detail?id=${logId}` })
 }
 
 function previewPhotos(urls: string[], current: string) {
@@ -102,7 +104,35 @@ function previewPhotos(urls: string[], current: string) {
   })
 }
 
+async function toggleLike(log: FoodLog) {
+  const userId = getUserId()
+  const logId = log.id
+  const originalLiked = log.isLiked
+  const originalCount = log.likeCount || 0
+
+  // 乐观更新
+  log.isLiked = !originalLiked
+  log.likeCount = originalLiked ? Math.max(0, originalCount - 1) : originalCount + 1
+
+  try {
+    if (originalLiked) {
+      await unlikeFoodLog(logId, userId)
+    } else {
+      await likeFoodLog(logId, userId)
+    }
+  } catch {
+    // 失败回滚
+    log.isLiked = originalLiked
+    log.likeCount = originalCount
+    uni.showToast({ title: '操作失败，请重试', icon: 'none' })
+  }
+}
+
 onMounted(() => {
+  loadFoodLogs(true)
+})
+
+onShow(() => {
   loadFoodLogs(true)
 })
 
@@ -150,7 +180,7 @@ onReachBottom(() => {
             v-for="log in group.list"
             :key="log.id"
             class="timeline-item"
-            @click="goToDetail(log.restaurant?.id)"
+            @click="goToFoodLogDetail(log.id)"
           >
             <view class="item-time">{{ formatTime(log.createdAt) }}</view>
             <view class="item-card">
@@ -171,19 +201,25 @@ onReachBottom(() => {
               <text v-if="log.diary" class="item-diary">{{ log.diary }}</text>
 
               <view v-if="log.photos.length > 0" class="item-photos">
-                <image
+                <LocalImage
                   v-for="(url, idx) in log.photos.slice(0, 6)"
                   :key="idx"
-                  class="item-photo"
+                  class-name="item-photo"
                   :src="url"
                   mode="aspectFill"
-                  @click.stop="previewPhotos(log.photos, url)"
+                  @click="previewPhotos(normalizeImageUrls(log.photos), normalizeImageUrl(url))"
                 />
               </view>
 
-              <view v-if="log.calories" class="item-calories">
-                <text class="calorie-icon">🔥</text>
-                <text class="calorie-text">{{ log.calories }} kcal</text>
+              <view class="item-meta">
+                <view v-if="log.calories" class="item-calories">
+                  <text class="calorie-icon">🔥</text>
+                  <text class="calorie-text">{{ log.calories }} kcal</text>
+                </view>
+                <view class="item-likes" @click.stop="toggleLike(log)">
+                  <text class="like-icon">{{ log.isLiked ? '❤️' : '🤍' }}</text>
+                  <text class="like-text" :class="{ liked: log.isLiked }">{{ log.likeCount || 0 }}</text>
+                </view>
               </view>
             </view>
           </view>
@@ -378,6 +414,12 @@ onReachBottom(() => {
   border-radius: 8rpx;
 }
 
+.item-meta {
+  display: flex;
+  align-items: center;
+  gap: 24rpx;
+}
+
 .item-calories {
   display: flex;
   align-items: center;
@@ -391,6 +433,31 @@ onReachBottom(() => {
 .calorie-text {
   font-size: 22rpx;
   color: #999;
+}
+
+.item-likes {
+  display: flex;
+  align-items: center;
+  gap: 6rpx;
+  padding: 8rpx 12rpx;
+  border-radius: 20rpx;
+}
+
+.item-likes:active {
+  background-color: #f0f0f0;
+}
+
+.like-icon {
+  font-size: 24rpx;
+}
+
+.like-text {
+  font-size: 22rpx;
+  color: #999;
+}
+
+.like-text.liked {
+  color: #ff6b6b;
 }
 
 .loading-wrap {

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
 import { onPullDownRefresh, onReachBottom, onShow } from '@dcloudio/uni-app'
+import { getUserId } from '@/utils/user'
+import LocalImage from '@/components/LocalImage.vue'
 import { getRestaurantList, getDailyInspiration } from '@/api/restaurant'
 import type { Restaurant, RestaurantQueryParams, DailyInspirationResponse } from '@/types/restaurant'
 import {
@@ -36,6 +38,12 @@ const locationError = ref(false)
 // 每日轻食灵感推荐
 const dailyInspiration = ref<DailyInspirationResponse | null>(null)
 const dailyLoading = ref(false)
+
+// 搜索相关
+const searchFocused = ref(false)
+const searchHistory = ref<string[]>([])
+const SEARCH_HISTORY_KEY = 'hz_light_food_search_history'
+const HOT_SEARCHS = ['沙拉', '低热量', '鸡胸肉', '轻食', '减脂餐', '全麦三明治']
 
 // ===== 计算属性 =====
 const sortBy = computed(() => selectedSort.value.split(':')[0] as RestaurantQueryParams['sortBy'])
@@ -88,6 +96,9 @@ function buildQueryParams(): RestaurantQueryParams {
   params.lat = loc.lat
   params.lng = loc.lng
 
+  // 传入用户ID用于计算匹配度
+  params.userId = getUserId()
+
   return params
 }
 
@@ -126,6 +137,9 @@ async function fetchList(reset = false) {
 }
 
 function onSearch() {
+  if (keyword.value.trim()) {
+    saveSearchHistory(keyword.value.trim())
+  }
   fetchList(true)
 }
 
@@ -165,6 +179,57 @@ function clearFilters() {
   selectedSort.value = 'createdAt:desc'
   selectedTags.value = []
   fetchList(true)
+}
+
+// ===== 搜索历史 =====
+function loadSearchHistory() {
+  try {
+    const history = uni.getStorageSync(SEARCH_HISTORY_KEY)
+    if (history && Array.isArray(history)) {
+      searchHistory.value = history
+    }
+  } catch {
+    searchHistory.value = []
+  }
+}
+
+function saveSearchHistory(keywordText: string) {
+  if (!keywordText) return
+  const newHistory = [keywordText, ...searchHistory.value.filter((k) => k !== keywordText)].slice(0, 10)
+  searchHistory.value = newHistory
+  try {
+    uni.setStorageSync(SEARCH_HISTORY_KEY, newHistory)
+  } catch {
+    // 存储失败静默处理
+  }
+}
+
+function clearSearchHistory() {
+  searchHistory.value = []
+  try {
+    uni.removeStorageSync(SEARCH_HISTORY_KEY)
+  } catch {
+    // 移除失败静默处理
+  }
+}
+
+function onHistoryClick(item: string) {
+  keyword.value = item
+  onSearch()
+}
+
+function onHotSearchClick(item: string) {
+  keyword.value = item
+  onSearch()
+}
+
+let searchBlurTimer: ReturnType<typeof setTimeout> | null = null
+
+function onSearchBlur() {
+  // 延迟隐藏面板，避免点击历史/热门标签时先触发 blur 导致 click 失效
+  searchBlurTimer = setTimeout(() => {
+    searchFocused.value = false
+  }, 150)
 }
 
 function goToDetail(id: string) {
@@ -261,6 +326,7 @@ function getUserLocation() {
 
 // ===== 生命周期 =====
 onMounted(() => {
+  loadSearchHistory()
   getUserLocation()
 })
 
@@ -293,9 +359,53 @@ onReachBottom(() => {
           class="search-input"
           placeholder="搜索店名、菜品、地址"
           confirm-type="search"
+          @focus="searchFocused = true"
+          @blur="onSearchBlur"
           @confirm="onSearch"
         />
         <text class="search-btn" @click="onSearch">搜索</text>
+      </view>
+    </view>
+
+    <!-- 搜索历史和热门搜索 -->
+    <view v-if="searchFocused && !keyword" class="search-panel">
+      <!-- 搜索历史 -->
+      <view v-if="searchHistory.length > 0" class="search-section">
+        <view class="search-section-header">
+          <text class="search-section-title">搜索历史</text>
+          <view class="clear-history" @click="clearSearchHistory">
+            <up-icon name="trash" size="24" color="#999" />
+            <text>清空</text>
+          </view>
+        </view>
+        <view class="history-list">
+          <text
+            v-for="item in searchHistory"
+            :key="item"
+            class="history-tag"
+            @click="onHistoryClick(item)"
+          >
+            {{ item }}
+          </text>
+        </view>
+      </view>
+
+      <!-- 热门搜索 -->
+      <view class="search-section">
+        <view class="search-section-header">
+          <text class="search-section-title">热门搜索</text>
+        </view>
+        <view class="hot-list">
+          <text
+            v-for="(item, index) in HOT_SEARCHS"
+            :key="item"
+            class="hot-tag"
+            @click="onHotSearchClick(item)"
+          >
+            <text class="hot-index">{{ index + 1 }}</text>
+            {{ item }}
+          </text>
+        </view>
       </view>
     </view>
 
@@ -345,9 +455,9 @@ onReachBottom(() => {
             @click="goToDetail(dailyInspiration.discount.restaurant.id)"
           >
             <view class="daily-badge discount-badge">今日特惠</view>
-            <image
+            <LocalImage
               v-if="dailyInspiration.discount.restaurant.cover"
-              class="daily-cover"
+              class-name="daily-cover"
               :src="dailyInspiration.discount.restaurant.cover"
               mode="aspectFill"
             />
@@ -364,9 +474,9 @@ onReachBottom(() => {
             @click="goToDetail(dailyInspiration.newShop.restaurant.id)"
           >
             <view class="daily-badge newshop-badge">高分新店</view>
-            <image
+            <LocalImage
               v-if="dailyInspiration.newShop.restaurant.cover"
-              class="daily-cover"
+              class-name="daily-cover"
               :src="dailyInspiration.newShop.restaurant.cover"
               mode="aspectFill"
             />
@@ -398,9 +508,9 @@ onReachBottom(() => {
       >
         <view class="card-main">
           <view class="cover-wrap">
-            <image
+            <LocalImage
               v-if="item.cover"
-              class="cover"
+              class-name="cover"
               :src="item.cover"
               mode="aspectFill"
             />
@@ -436,6 +546,7 @@ onReachBottom(() => {
                 {{ tag }}
               </text>
               <text class="health-score">健康分 {{ item.healthScore }}</text>
+              <text v-if="item.matchScore != null" class="match-score">匹配度 {{ item.matchScore }}%</text>
             </view>
           </view>
         </view>
@@ -507,6 +618,85 @@ onReachBottom(() => {
   margin-left: 16rpx;
   font-size: 28rpx;
   color: #4caf50;
+}
+
+.search-panel {
+  background-color: #ffffff;
+  padding: 8rpx 24rpx 24rpx;
+}
+
+.search-section {
+  margin-top: 24rpx;
+}
+
+.search-section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16rpx;
+}
+
+.search-section-title {
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #333;
+}
+
+.clear-history {
+  display: flex;
+  align-items: center;
+  font-size: 24rpx;
+  color: #999;
+}
+
+.clear-history text {
+  margin-left: 6rpx;
+}
+
+.history-list,
+.hot-list {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 16rpx;
+}
+
+.history-tag,
+.hot-tag {
+  padding: 12rpx 24rpx;
+  border-radius: 32rpx;
+  font-size: 26rpx;
+  background-color: #f5f5f5;
+  color: #666;
+}
+
+.hot-tag {
+  display: flex;
+  align-items: center;
+}
+
+.hot-index {
+  width: 32rpx;
+  height: 32rpx;
+  line-height: 32rpx;
+  text-align: center;
+  border-radius: 8rpx;
+  font-size: 22rpx;
+  color: #ffffff;
+  background-color: #bdbdbd;
+  margin-right: 10rpx;
+}
+
+.hot-tag:nth-child(1) .hot-index {
+  background-color: #ff6b6b;
+}
+
+.hot-tag:nth-child(2) .hot-index {
+  background-color: #ff9800;
+}
+
+.hot-tag:nth-child(3) .hot-index {
+  background-color: #ffc107;
 }
 
 .filter-bar {
@@ -714,6 +904,15 @@ onReachBottom(() => {
   border-radius: 8rpx;
 }
 
+.match-score {
+  font-size: 20rpx;
+  color: #4caf50;
+  background-color: #e8f5e9;
+  padding: 4rpx 12rpx;
+  border-radius: 8rpx;
+  margin-left: 8rpx;
+}
+
 .dishes-row {
   margin-top: 16rpx;
   padding-top: 16rpx;
@@ -790,6 +989,7 @@ onReachBottom(() => {
 .daily-card-list {
   display: inline-flex;
   flex-direction: row;
+  align-items: stretch;
   gap: 20rpx;
   padding-right: 20rpx;
 }
@@ -797,11 +997,15 @@ onReachBottom(() => {
 .daily-card {
   position: relative;
   width: 360rpx;
+  min-height: 420rpx;
   flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
   border-radius: 16rpx;
   overflow: hidden;
   background: linear-gradient(135deg, #e8f5e9 0%, #c8e6c9 100%);
   padding: 20rpx;
+  box-sizing: border-box;
 }
 
 .discount-card {

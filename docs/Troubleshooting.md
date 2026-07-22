@@ -1665,6 +1665,703 @@ node dist/src/main
 
 ---
 
+## 12. 成就勋章页开发
+
+### 12.1 成就勋章页实现
+
+**实现内容**
+
+1. 后端扩展 `UsersService`：
+   - 新增 `unlockAchievement(userId, code)` 方法，使用 `prisma.userAchievement.upsert` 实现幂等解锁。
+   - 新增 `checkAndUnlockAchievements(userId)` 方法，根据用户当前食记数、收藏数、卡路里目标自动解锁对应成就。
+   - 修改 `getAchievements(userId)` 方法，返回**所有成就**及每个成就的 `unlocked` / `unlockedAt` 状态，便于前端区分已解锁和未解锁。
+
+2. 成就触发点：
+   - `FoodLogsService.create` 发布食记后调用 `checkAndUnlockAchievements`。
+   - `FavoritesService.create` 收藏餐厅后调用 `checkAndUnlockAchievements`。
+   - `UsersService.updateProfile` 设置 `dailyCalorieGoal` 后调用 `unlockAchievement(userId, 'set_goal')`。
+
+3. 前端新增页面：
+   - 创建 `mini-app/src/pages/mine/achievements.vue`。
+   - 在 `pages.json` 中注册 `pages/mine/achievements`。
+   - 修改 `mini-app/src/pages/mine/mine.vue` 的 `goToAchievements`，使用 `uni.navigateTo` 跳转。
+   - `api/user.ts` 中补充 `AchievementItem` 类型与 `getUserAchievements` 返回类型。
+
+**参考文件**
+
+- [server/src/users/users.service.ts](file:///d:/Trae%20CN/trdir/server/src/users/users.service.ts)
+- [server/src/food-logs/food-logs.service.ts](file:///d:/Trae%20CN/trdir/server/src/food-logs/food-logs.service.ts)
+- [server/src/favorites/favorites.service.ts](file:///d:/Trae%20CN/trdir/server/src/favorites/favorites.service.ts)
+- [mini-app/src/pages/mine/achievements.vue](file:///d:/Trae%20CN/trdir/mini-app/src/pages/mine/achievements.vue)
+- [mini-app/src/pages/mine/mine.vue](file:///d:/Trae%20CN/trdir/mini-app/src/pages/mine/mine.vue)
+- [mini-app/src/api/user.ts](file:///d:/Trae%20CN/trdir/mini-app/src/api/user.ts)
+
+### 12.2 成就勋章页验证步骤
+
+1. 确保后端已重新构建并启动：
+
+   ```cmd
+   cd /d "D:\Trae CN\trdir\server"
+   npm run build
+   npm run start:dev
+   ```
+
+2. 确保成就基础数据已插入数据库（如未执行过）：
+
+   ```cmd
+   cd /d "D:\Trae CN\trdir\server"
+   node tmp-seed-achievements.js
+   ```
+
+3. 重新编译小程序：
+
+   ```cmd
+   cd /d "D:\Trae CN\trdir\mini-app"
+   npm run dev:mp-weixin
+   ```
+
+4. 在微信开发者工具中：
+   - 进入「我的」tab，点击「成就勋章」应能正常跳转到新页面。
+   - 页面顶部显示 `已解锁数量 / 总数量`。
+   - 已解锁成就显示绿色边框和「已解锁」标签，未解锁成就显示灰色边框和「未解锁」标签。
+   - 发布一条食记或收藏一家餐厅后返回成就页，对应成就应自动标记为已解锁。
+
+---
+
+## 13. 健康目标设置页开发
+
+### 13.1 健康目标页实现
+
+**实现内容**
+
+1. 数据库层：
+   - `User` 模型新增 `dietaryPreferences String[]` 字段（数据库迁移文件已存在 `20260708053045_add_dietary_preferences`）。
+
+2. 后端扩展：
+   - `UpdateUserDto` 新增 `dietaryPreferences` 数组校验。
+   - `UsersService.getProfile` 返回 `dietaryPreferences`。
+   - `UsersService.updateProfile` 支持更新 `dietaryPreferences`。
+   - `RestaurantsService` 新增 `calculateMatchScore` 私有方法：
+     - 用户已设置偏好时，每匹配一个餐厅标签加 20 分，基础 60 分，上限 100 分。
+     - 用户未设置偏好时，基于餐厅健康分给出 60~100 分的基础匹配度。
+   - `RestaurantsService.findAll` 接收 `userId` 查询用户偏好，为每个餐厅返回 `matchScore`。
+   - `RestaurantsService.findOne` 接收可选 `userId`，返回餐厅详情时附带 `matchScore`。
+   - `RestaurantsController.findOne` 增加 `userId` query 参数。
+
+3. 前端扩展：
+   - 创建 `mini-app/src/pages/mine/health-goals.vue`：设置每日卡路里目标（带快捷选项）和饮食偏好多选。
+   - 在 `pages.json` 注册 `pages/mine/health-goals`。
+   - 修改 `mine.vue` 的 `goToHealthGoals` 跳转，并在卡路里卡片下方展示饮食偏好摘要。
+   - 首页 `index.vue` 请求餐厅列表时传入 `userId`，展示餐厅 `匹配度`。
+   - 详情页 `detail.vue` 请求详情时传入 `userId`，展示餐厅 `匹配度`。
+
+**匹配度算法**
+
+```typescript
+if (preferences.length === 0) {
+  return Math.min(100, Math.round(60 + healthScore * 0.4))
+}
+const matched = preferences.filter((p) => restaurantTags.includes(p)).length
+return Math.min(100, Math.round(60 + matched * 20))
+```
+
+**参考文件**
+
+- [server/prisma/schema.prisma](file:///d:/Trae%20CN/trdir/server/prisma/schema.prisma)
+- [server/src/users/dto/update-user.dto.ts](file:///d:/Trae%20CN/trdir/server/src/users/dto/update-user.dto.ts)
+- [server/src/users/users.service.ts](file:///d:/Trae%20CN/trdir/server/src/users/users.service.ts)
+- [server/src/restaurants/restaurants.service.ts](file:///d:/Trae%20CN/trdir/server/src/restaurants/restaurants.service.ts)
+- [server/src/restaurants/restaurants.controller.ts](file:///d:/Trae%20CN/trdir/server/src/restaurants/restaurants.controller.ts)
+- [server/src/restaurants/dto/restaurant-query.dto.ts](file:///d:/Trae%20CN/trdir/server/src/restaurants/dto/restaurant-query.dto.ts)
+- [mini-app/src/pages/mine/health-goals.vue](file:///d:/Trae%20CN/trdir/mini-app/src/pages/mine/health-goals.vue)
+- [mini-app/src/pages/mine/mine.vue](file:///d:/Trae%20CN/trdir/mini-app/src/pages/mine/mine.vue)
+- [mini-app/src/pages/index/index.vue](file:///d:/Trae%20CN/trdir/mini-app/src/pages/index/index.vue)
+- [mini-app/src/pages/detail/detail.vue](file:///d:/Trae%20CN/trdir/mini-app/src/pages/detail/detail.vue)
+- [mini-app/src/api/restaurant.ts](file:///d:/Trae%20CN/trdir/mini-app/src/api/restaurant.ts)
+- [mini-app/src/types/restaurant.ts](file:///d:/Trae%20CN/trdir/mini-app/src/types/restaurant.ts)
+
+### 13.2 健康目标页验证步骤
+
+1. 确保后端已重新构建并启动：
+
+   ```cmd
+   cd /d "D:\Trae CN\trdir\server"
+   npm run build
+   npm run start:dev
+   ```
+
+2. 重新编译小程序：
+
+   ```cmd
+   cd /d "D:\Trae CN\trdir\mini-app"
+   npm run dev:mp-weixin
+   ```
+
+3. 在微信开发者工具中：
+   - 进入「我的」tab，观察「今日摄入」卡片下方是否显示饮食偏好摘要（未设置时显示"还没有设置饮食偏好，点击设置 🎯"）。
+   - 点击「健康目标」进入设置页，设置卡路里目标和饮食偏好，点击「保存设置」。
+   - 返回「我的」tab，确认偏好摘要已更新。
+   - 进入首页，观察餐厅卡片是否显示「匹配度 XX%」。
+   - 进入餐厅详情页，观察封面信息是否显示「匹配度 XX%」。
+   - 切换不同饮食偏好后，观察匹配度分数是否变化。
+
+---
+
+## 14. 食记详情页开发
+
+### 14.1 食记详情页实现
+
+**实现内容**
+
+1. 后端扩展：
+   - 新增 `UpdateFoodLogDto`。
+   - `FoodLogsController` 新增：
+     - `GET /api/food-logs/:id`：查询食记详情。
+     - `PUT /api/food-logs/:id`：更新食记（评分、日记、热量等）。
+     - `DELETE /api/food-logs/:id`：删除食记。
+   - `FoodLogsService` 新增 `findOne` / `update` / `remove`，均校验 `userId` 防止越权。
+   - `UsersService` 新增 `subtractPoints` 方法；删除食记时扣回发布奖励的 10 积分。
+
+2. 前端扩展：
+   - 创建 `mini-app/src/pages/mine/food-log-detail.vue`：
+     - 展示餐厅名称、区域、评分标签、记录时间、热量、图片网格、日记内容。
+     - 图片支持点击预览。
+     - 支持编辑评分、日记、热量。
+     - 支持删除食记（二次确认）。
+     - 支持分享给微信好友（`open-type="share"` + `onShareAppMessage`）。
+   - 在 `pages.json` 注册 `pages/mine/food-log-detail`。
+   - 修改 `mini-app/src/pages/mine/food-logs.vue`：点击时间轴中的食记卡片进入详情页。
+
+**参考文件**
+
+- [server/src/food-logs/dto/update-food-log.dto.ts](file:///d:/Trae%20CN/trdir/server/src/food-logs/dto/update-food-log.dto.ts)
+- [server/src/food-logs/food-logs.controller.ts](file:///d:/Trae%20CN/trdir/server/src/food-logs/food-logs.controller.ts)
+- [server/src/food-logs/food-logs.service.ts](file:///d:/Trae%20CN/trdir/server/src/food-logs/food-logs.service.ts)
+- [server/src/users/users.service.ts](file:///d:/Trae%20CN/trdir/server/src/users/users.service.ts)
+- [mini-app/src/pages/mine/food-log-detail.vue](file:///d:/Trae%20CN/trdir/mini-app/src/pages/mine/food-log-detail.vue)
+- [mini-app/src/pages/mine/food-logs.vue](file:///d:/Trae%20CN/trdir/mini-app/src/pages/mine/food-logs.vue)
+- [mini-app/src/api/food-log.ts](file:///d:/Trae%20CN/trdir/mini-app/src/api/food-log.ts)
+
+### 14.2 食记详情页验证步骤
+
+1. 确保后端已重新构建并启动：
+
+   ```cmd
+   cd /d "D:\Trae CN\trdir\server"
+   npm run build
+   npm run start:dev
+   ```
+
+2. 重新编译小程序：
+
+   ```cmd
+   cd /d "D:\Trae CN\trdir\mini-app"
+   npm run dev:mp-weixin
+   ```
+
+3. 在微信开发者工具中：
+   - 进入「我的」tab →「我的食记」。
+   - 点击任意一条食记，应能进入食记详情页。
+   - 详情页展示餐厅名、评分、时间、热量、图片、日记。
+   - 点击图片应能放大预览。
+   - 点击「编辑」修改评分/日记/热量，保存后返回详情页查看是否更新。
+   - 点击「删除」，二次确认后食记被删除，返回我的食记列表，列表中不再显示该食记。
+   - 删除后检查个人中心的「绿叶积分」是否减少 10 分。
+   - 点击「分享」按钮，测试转发给好友/文件传输助手，卡片标题和封面是否正常。
+
+---
+
+## 15. 食记刷新问题修复与餐厅食记展示
+
+### 15.1 编辑/删除后页面不刷新
+
+**问题描述**
+
+1. 食记详情页编辑保存后，详情展示内容未立即更新。
+2. 删除食记返回「我的食记」列表后，列表中仍显示已删除的食记，需退出到「我的」再进入才会刷新。
+
+**原因分析**
+
+1. `mini-app/src/pages/mine/food-log-detail.vue` 编辑保存后虽然调用了 `loadDetail()`，但可能存在响应式更新延迟或用户感知不到。
+2. `mini-app/src/pages/mine/food-logs.vue` 只在 `onMounted` 中加载数据，没有监听 `onShow`，因此从食记详情页 `navigateBack` 返回后不会重新加载列表。
+
+**修复方案**
+
+1. 在 `food-log-detail.vue` 的 `saveEdit` 中使用「乐观更新」：直接用 `updateFoodLog` 返回的数据替换 `foodLog.value`，再后台静默调用 `loadDetail()` 兜底刷新。
+2. 在 `food-logs.vue` 中新增 `onShow` 生命周期钩子，每次页面显示时调用 `loadFoodLogs(true)` 重新加载列表。
+
+**参考文件**
+
+- [mini-app/src/pages/mine/food-log-detail.vue](file:///d:/Trae%20CN/trdir/mini-app/src/pages/mine/food-log-detail.vue)
+- [mini-app/src/pages/mine/food-logs.vue](file:///d:/Trae%20CN/trdir/mini-app/src/pages/mine/food-logs.vue)
+
+### 15.2 餐厅详情页展示该店食记
+
+**实现内容**
+
+1. 前端：
+   - 在 `mini-app/src/pages/detail/detail.vue` 中调用 `/api/food-logs?restaurantId=xxx&pageSize=5` 获取该餐厅最近 5 条食记。
+   - 在「食记」区块展示食记列表，包含评分标签、日期、日记摘要、图片缩略图、热量。
+   - 点击食记卡片跳转到食记详情页 `pages/mine/food-log-detail`。
+   - 保留「写食记」入口，点击后通过 `storage` 传递餐厅 ID 并切换到食记 tabBar 页面。
+
+2. 后端：
+   - 复用已有的 `GET /api/food-logs` 接口，支持 `restaurantId` 筛选。
+
+**参考文件**
+
+- [mini-app/src/pages/detail/detail.vue](file:///d:/Trae%20CN/trdir/mini-app/src/pages/detail/detail.vue)
+- [mini-app/src/api/food-log.ts](file:///d:/Trae%20CN/trdir/mini-app/src/api/food-log.ts)
+- [server/src/food-logs/food-logs.service.ts](file:///d:/Trae%20CN/trdir/server/src/food-logs/food-logs.service.ts)
+
+### 15.3 首页搜索筛选已存在
+
+**说明**
+
+`mini-app/src/pages/index/index.vue` 中已完整实现首页搜索与筛选：
+
+- 顶部搜索框：输入关键字后点击「搜索」或键盘确认，调用 `fetchList(true)`。
+- 筛选栏：picker 选择「区域」「类型」「排序」。
+- 健康标签栏：横向滚动，点击标签多选筛选。
+- 结果统计：显示「共 XX 家轻食店」。
+- 清空筛选：当存在筛选条件时显示「清空筛选」按钮。
+
+如需增强（如价格区间筛选、距离排序必须在授权位置后生效、搜索结果高亮等），可在此基础上扩展。
+
+**参考文件**
+
+- [mini-app/src/pages/index/index.vue](file:///d:/Trae%20CN/trdir/mini-app/src/pages/index/index.vue)
+
+---
+
+## 16. 食记点赞互动
+
+### 16.1 点赞功能实现
+
+**实现内容**
+
+1. 数据库：
+   - `prisma/schema.prisma` 新增 `Like` 模型，关联 `User` 和 `FoodLog`。
+   - `FoodLog` 模型新增 `likeCount` 字段作为点赞数缓存。
+   - 执行 `prisma migrate dev --name add_food_log_likes` 完成数据库迁移。
+
+2. 后端：
+   - `FoodLogsService` 新增：
+     - `like(foodLogId, userId)`：创建点赞记录，点赞数 +1，给食记作者 +2 绿叶积分。
+     - `unlike(foodLogId, userId)`：删除点赞记录，点赞数 -1，扣回作者积分。
+     - `findAll` / `findOne` 返回 `isLiked` 当前用户点赞状态和 `likeCount` 点赞数。
+   - `FoodLogsController` 新增：
+     - `POST /api/food-logs/:id/like` 点赞
+     - `DELETE /api/food-logs/:id/like` 取消点赞
+   - `UsersService.getProfile` 返回 `stats.receivedLikes`（用户所有食记获赞总数）。
+
+3. 前端：
+   - `mini-app/src/api/food-log.ts` 新增 `likeFoodLog` / `unlikeFoodLog`。
+   - `mini-app/src/types/restaurant.ts` 的 `FoodLog` 类型新增 `likeCount` 和 `isLiked`。
+   - `mini-app/src/api/user.ts` 的 `UserProfile` 类型新增 `stats.receivedLikes`。
+   - `mini-app/src/pages/mine/food-log-detail.vue`：
+     - 底部操作栏新增「点赞」按钮，已赞显示红心，未赞显示白心。
+     - 显示点赞数量。
+     - 仅食记作者显示「编辑」「删除」按钮。
+   - `mini-app/src/pages/mine/food-logs.vue`：时间轴列表项展示点赞状态与数量。
+   - `mini-app/src/pages/detail/detail.vue`：餐厅详情页食记列表展示点赞状态与数量。
+   - `mini-app/src/pages/mine/mine.vue`：新增「我的获赞」卡片。
+
+**参考文件**
+
+- [server/prisma/schema.prisma](file:///d:/Trae%20CN/trdir/server/prisma/schema.prisma)
+- [server/src/food-logs/food-logs.service.ts](file:///d:/Trae%20CN/trdir/server/src/food-logs/food-logs.service.ts)
+- [server/src/food-logs/food-logs.controller.ts](file:///d:/Trae%20CN/trdir/server/src/food-logs/food-logs.controller.ts)
+- [server/src/users/users.service.ts](file:///d:/Trae%20CN/trdir/server/src/users/users.service.ts)
+- [mini-app/src/api/food-log.ts](file:///d:/Trae%20CN/trdir/mini-app/src/api/food-log.ts)
+- [mini-app/src/pages/mine/food-log-detail.vue](file:///d:/Trae%20CN/trdir/mini-app/src/pages/mine/food-log-detail.vue)
+- [mini-app/src/pages/mine/food-logs.vue](file:///d:/Trae%20CN/trdir/mini-app/src/pages/mine/food-logs.vue)
+- [mini-app/src/pages/detail/detail.vue](file:///d:/Trae%20CN/trdir/mini-app/src/pages/detail/detail.vue)
+- [mini-app/src/pages/mine/mine.vue](file:///d:/Trae%20CN/trdir/mini-app/src/pages/mine/mine.vue)
+
+### 16.2 点赞功能验证步骤
+
+1. 确保数据库迁移已执行：
+
+   ```cmd
+   cd /d "D:\Trae CN\trdir\server"
+   npx prisma migrate dev --name add_food_log_likes
+   npx prisma generate
+   ```
+
+2. 重新构建并启动后端：
+
+   ```cmd
+   npm run build
+   npm run start:dev
+   ```
+
+3. 重新编译小程序：
+
+   ```cmd
+   cd /d "D:\Trae CN\trdir\mini-app"
+   npm run dev:mp-weixin
+   ```
+
+4. 在微信开发者工具中：
+   - 进入「我的」tab，确认新增「我的获赞」卡片，初始为 0。
+   - 进入「我的食记」，观察列表项是否显示点赞数（初始为 0）。
+   - 点击食记进入详情页，点击底部「点赞」按钮，红心亮起，点赞数 +1。
+   - 再次点击取消点赞，白心恢复，点赞数 -1。
+   - 进入餐厅详情页，在「食记」区块查看该店食记列表，确认点赞状态与数量展示正常。
+   - 切换另一个 userId（如有条件），给当前用户的食记点赞，返回「我的」tab 查看「我的获赞」是否增加，同时观察作者绿叶积分是否 +2。
+
+### 16.3 点赞功能验证结果（2026-07-09）
+
+**已执行操作**
+
+1. 后端重新构建并启动：
+
+   ```cmd
+   cd /d "D:\Trae CN\trdir\server"
+   npm run build
+   npm run start:prod
+   ```
+
+2. 数据库迁移确认：
+
+   ```cmd
+   npx prisma migrate status --schema=prisma/schema.prisma
+   # 输出：Database schema is up to date!
+   ```
+
+3. 小程序重新编译并启动 watch 模式：
+
+   ```cmd
+   cd /d "D:\Trae CN\trdir\mini-app"
+   npm run build:mp-weixin
+   npm run dev:mp-weixin
+   ```
+
+4. 后端 API 直接验证（已通过 PowerShell / Invoke-RestMethod）：
+
+   - `POST /api/food-logs/{id}/like` 返回 `{ "success": true, "alreadyLiked": false }`。
+   - `GET /api/food-logs/{id}?currentUserId=...` 返回 `isLiked: true`、`likeCount: 1`。
+   - `GET /api/users/me?userId={authorId}` 返回 `stats.receivedLikes: 1`。
+   - `DELETE /api/food-logs/{id}/like?userId=...` 返回 `{ "success": true, "notLiked": false }`，取消后 `likeCount` 恢复为 0。
+   - `GET /api/food-logs?restaurantId=xxx&currentUserId=...` 返回列表中对应食记的 `isLiked` 与 `likeCount` 正确。
+
+**验证结论**
+
+- 后端点赞/取消点赞、点赞数缓存、作者获赞统计、列表/详情点赞状态返回均正常。
+- 前端编译产物 `dist/dev/mp-weixin` 已包含点赞相关逻辑（`likeFoodLog` / `unlikeFoodLog` / `toggleLike` / `receivedLikes` / `isLiked`）。
+- 接下来只需在微信开发者工具中导入 `dist/dev/mp-weixin`，按 16.2 步骤做界面级验证即可。
+
+**注意事项**
+
+- 后端当前监听在 `:::3001`，本机测试请使用 `127.0.0.1:3001` 或局域网 IP `10.200.150.197:3001`。
+- 微信开发者工具中若请求失败，先确认「详情」→「本地设置」→ 勾选「不校验合法域名、web-view（业务域名）、TLS 版本以及 HTTPS 证书」。
+- 真机预览需保证手机与电脑在同一 Wi-Fi，且 `mini-app/.env.development` 中的 `VITE_API_BASE_URL` 为电脑当前局域网 IP。
+
+### 16.4 没有第二个用户时如何验证「我的获赞」和「他人点赞状态」
+
+**背景**
+
+点赞功能的核心是「一个 user 给另一个 user 的食记点赞」。开发阶段如果没有两个真实微信账号，可以通过以下两种方法模拟第二个用户。
+
+**方法一：用后端 API 直接模拟点赞（推荐）**
+
+后端只认 `userId` 字符串，不需要真实微信登录。只要用一个随机 userId 给你的食记点赞即可。
+
+1. 先找到自己的 `userId`（下面三种方法任选一种）：
+
+   - **方法 A（推荐，不需要复制 UI）**：直接在 PowerShell 中列出最近的食记，从返回结果里找一个 `userId`：
+
+     ```powershell
+     Invoke-RestMethod -Uri 'http://127.0.0.1:3001/api/food-logs?pageSize=5' -Method GET | ConvertTo-Json -Depth 5
+     ```
+
+   - **方法 B**：在微信开发者工具「调试器」→「Console」里执行：
+
+     ```javascript
+     wx.getStorageSync('hz_light_food_user_id')
+     ```
+
+     控制台会输出当前用户的 `userId`，可以直接复制。
+
+   - **方法 C**：在「我的」页面顶部确实有 `ID: xxxxxxxx-xxxx-...`，如果复制不下来，就换方法 A 或 B。
+
+2. 在 PowerShell 中查询该用户的食记，拿到某条食记 `id`：
+
+   ```powershell
+   $myUserId = '你的-user-id'
+   Invoke-RestMethod -Uri "http://127.0.0.1:3001/api/food-logs?userId=$myUserId" -Method GET | ConvertTo-Json -Depth 5
+   ```
+
+   > **注意**：如果返回的 `list` 是空的（`total: 0`），说明当前这个 `userId` 还没有发布过食记。可能原因：
+   >
+   > - 你复制错了 `userId`。
+   > - 开发者工具清过缓存，导致生成了新的 `userId`，旧食记属于另一个 `userId`。
+   > - 食记是在另一个设备/另一个测试号里发布的。
+   >
+   > 解决办法有两个：
+   >
+   > - **办法 A（推荐）**：不纠结当前 `userId`，直接用数据库里已有食记的 `userId` 作为「作者」。在 PowerShell 中执行：
+   >
+   >   ```powershell
+   >   Invoke-RestMethod -Uri 'http://127.0.0.1:3001/api/food-logs?pageSize=5' -Method GET | ConvertTo-Json -Depth 5
+   >   ```
+   >
+   >   从返回结果里随便找一个 `userId` 和 `id`，然后在微信开发者工具 Console 中执行：
+>
+>   ```javascript
+>   wx.setStorageSync('hz_light_food_user_id', '那个userId')
+>   ```
+>
+>   > **注意**：`wx.setStorageSync` 的返回值是 `undefined`，这是正常现象，不代表设置失败。只要没有报错，就是写入成功了。
+>
+>   重新编译后，你就变成了那个食记的作者，可以继续验证。
+   >
+   > - **办法 B**：先发布一条新食记。进入「食记」tab，选择一家餐厅，填写评分和日记，点击发布，然后再重复步骤 2。
+
+3. 用另一个随机 userId 给你的食记点赞：
+
+   ```powershell
+   $foodLogId = '你的-食记-id'
+   $otherUser = 'test-user-b'
+   Invoke-RestMethod -Uri "http://127.0.0.1:3001/api/food-logs/$foodLogId/like" -Method POST -Body (@{userId=$otherUser} | ConvertTo-Json) -ContentType 'application/json'
+   ```
+
+4. 返回微信开发者工具，进入「我的」tab：
+
+   - 「我的获赞」应从 0 变成 1。
+   - 「绿叶积分」应 +2。
+   - 进入「我的食记」，对应食记右下角点赞数应 +1。
+   - 进入该食记详情，点赞数应 +1（但因为是作者视角，`isLiked` 仍为白心，除非作者自己也点过赞）。
+
+5. 验证完成后清理测试数据：
+
+   ```powershell
+   Invoke-RestMethod -Uri "http://127.0.0.1:3001/api/food-logs/$foodLogId/like?userId=$otherUser" -Method DELETE
+   ```
+
+**方法二：在开发者工具中临时切换 userId**
+
+1. 先记录自己当前的 `userId`（在「我的」页面复制）。
+2. 打开微信开发者工具「调试器」→「Console」，执行：
+
+   ```javascript
+   wx.setStorageSync('hz_light_food_user_id', 'test-user-b')
+   ```
+
+   > **注意**：`wx.setStorageSync` 返回 `undefined` 是正常的，不代表失败。
+
+3. 重新编译小程序（`Ctrl+R`），此时你就变成了 `test-user-b`。
+4. 找到原来那个 `userId` 的食记并点赞。
+5. 验证完成后，切回自己：
+
+   ```javascript
+   wx.setStorageSync('hz_light_food_user_id', '你原来的-user-id')
+   ```
+
+6. 重新编译小程序，查看「我的获赞」是否增加。
+
+**方法三：直接让作者自己给自己点赞（最简单，但不覆盖跨 user 场景）**
+
+进入食记详情页点击「点赞」，可以验证：
+
+- 点赞/取消点赞 UI 切换正常。
+- 点赞数变化正常。
+- 但「我的获赞」不会增加（因为点赞者和作者是同一个人）。
+
+> 建议至少使用方法一或方法二走一遍跨 user 场景，确保 `receivedLikes` 和 `isLiked` 状态都正确。
+
+---
+
+## 17. 每日轻食灵感推荐验证
+
+### 正常表现
+
+进入首页后，在搜索栏和健康标签下方应出现「每日轻食灵感」区块，包含两张横向滚动卡片：
+
+- **今日特惠**（橙色卡片）：展示距离最近、有 `specialOffer` 且未过期的已开业/已验证门店。
+- **高分新店**（蓝色卡片）：展示 30 天内创建、评分 ≥ 4.0 的已开业/已验证门店。
+
+卡片显示店铺名称、距离和推荐理由，点击可跳转餐厅详情。
+
+### 验证步骤
+
+1. 确保后端和小程序 dev 服务已启动。
+2. 在微信开发者工具中进入首页（`pages/index/index`）。
+3. 观察是否出现「每日轻食灵感」区块及两张卡片。
+4. 分别点击两张卡片，确认跳转到对应餐厅详情页。
+5. 下拉刷新首页，确认区块内容稳定（按天固定）。
+
+### 如果区块未出现
+
+1. 打开「调试器」→「Network」，搜索 `daily-inspiration`。
+2. 检查请求 URL 和响应：
+
+   ```powershell
+   Invoke-RestMethod -Uri 'http://127.0.0.1:3001/api/restaurants/daily-inspiration?lat=23.0833&lng=114.4167' -Method GET | ConvertTo-Json -Depth 5
+   ```
+
+3. 如果接口返回正常但 UI 没展示，可能是 dev 缓存导致页面未更新，删除 `mini-app/dist/dev/mp-weixin` 后重新 `npm run dev:mp-weixin`。
+
+---
+
+## 18. 全链路回归测试清单
+
+在核心功能陆续开发完成后，建议按以下清单做一轮回归，确保模块之间没有互相影响。
+
+### 首页
+
+- [ ] 首页加载正常，餐厅列表正常显示。
+- [ ] 搜索店名/地址能正常过滤。
+- [ ] 区域、类型、排序筛选正常。
+- [ ] 健康标签筛选正常。
+- [ ] 每日轻食灵感区块显示正常，两张卡片点击跳转正常。
+- [ ] 下拉刷新不崩溃，上拉加载更多正常。
+
+### 餐厅详情
+
+- [ ] 点击餐厅卡片进入详情页，信息完整。
+- [ ] 收藏/取消收藏正常（三档收藏：宝藏之家 / Pass / 想试试）。
+- [ ] 点击地址能唤起导航。
+- [ ] 餐厅详情页底部的「食记」区块能展示该店食记。
+- [ ] 食记卡片点击进入食记详情，点赞状态正确。
+
+### 食记发布
+
+- [ ] 进入「食记」tab，选择餐厅。
+- [ ] 选择评分（惊艳之作 / 值得一试 / 中规中矩 / 避雷勿入）。
+- [ ] 填写日记，上传图片，发布成功。
+- [ ] 发布后绿叶积分 +10，成就可能解锁。
+
+### 我的食记
+
+- [ ] 「我的」tab → 「我的食记」能看到刚才发布的食记。
+- [ ] 点击进入食记详情，能编辑、删除。
+- [ ] 食记详情页点赞/取消点赞正常。
+- [ ] 删除后返回列表，列表自动刷新。
+
+### 点赞互动
+
+- [ ] 用另一个 userId 给自己食记点赞，「我的获赞」+1，积分 +2。
+- [ ] 取消点赞后，「我的获赞」恢复。
+
+### 收藏体系
+
+- [ ] 进入餐厅详情，把餐厅加入「宝藏之家」。
+- [ ] 进入「宝藏」tab，能看到收藏的餐厅。
+- [ ] 切换 Pass / 想试试 tab，分类正确。
+- [ ] 取消收藏后，对应 tab 不显示。
+
+### 个人中心
+
+- [ ] 点击昵称能修改昵称。
+- [ ] 点击每日卡路里目标能修改目标值。
+- [ ] 进入「健康目标」能设置饮食偏好。
+- [ ] 进入「成就勋章」能看到已解锁和未解锁成就。
+- [ ] 首页餐厅卡片上的「匹配度」分数随健康目标变化。
+
+### 回归中遇到问题的处理
+
+1. 先截图保存报错页面和 Console 报错。
+2. 在 Network 中确认对应 API 请求的状态码和响应。
+3. 如果怀疑是 dev 缓存，删除 `mini-app/dist/dev/mp-weixin` 后重新 `npm run dev:mp-weixin`。
+4. 如果后端路由或数据异常，检查 NestJS 是否还在运行，必要时重新构建并重启。
+
+---
+
+## 19. 微信开发者工具请求 400 Bad Request（URL 重复 query string）
+
+### 现象
+
+Console 中出现类似下面的报错：
+
+```text
+GET http://localhost:3001/api/restaurants?page=1&...&userId=xxx?page=1&... 400 (Bad Request)
+GET http://localhost:3001/api/restaurants/daily-inspiration?lat=...?lat=... 400 (Bad Request)
+```
+
+URL 中出现了两个 `?`，即 query string 被拼接了两次。
+
+### 原因
+
+`mini-app/src/api/request.ts` 中实现了 LAN IP 请求失败回退到 `localhost:3001` 的逻辑。回退时把已经带 query string 的 `fullUrl` 直接作为新 `url` 传入，但原 `params` 仍然保留，导致 `buildUrl` 再次把 params 拼接到 URL 上，形成重复参数。
+
+### 解决
+
+修改 `mini-app/src/api/request.ts` 的回退逻辑，回退请求时不再传递 `params`：
+
+```typescript
+if (shouldFallback) {
+  const localUrl = fullUrl.replace(/^https?:\/\/[^/]+/, 'http://localhost:3001')
+  console.warn(`[devtools 网络回退] LAN 请求失败，尝试本地地址：${localUrl}`)
+  // localUrl 已包含完整 query string，不能再传 params
+  doRequest<T>({ ...options, url: localUrl, params: undefined, showError: false }, retryCount + 1)
+    .then(resolve)
+    .catch(() => {
+      // ...
+    })
+  return
+}
+```
+
+修改后需要重新编译小程序：
+
+```bash
+cd mini-app
+npm run build:mp-weixin
+npm run dev:mp-weixin
+```
+
+---
+
+## 20. 微信开发者工具请求 LAN IP 超时
+
+### 现象
+
+Console 中出现大量：
+
+```text
+GET http://10.200.150.197:3001/api/... net::ERR_CONNECTION_TIMED_OUT
+GET http://10.200.150.197:9002/lightfood/... net::ERR_CONNECTION_TIMED_OUT
+```
+
+页面加载极慢或图片无法显示。
+
+### 原因
+
+- `.env.development` 中配置的 `VITE_API_BASE_URL` 是开发电脑的内网 IP。
+- 当电脑切换 WiFi、IP 变化，或 Windows 防火墙/虚拟网卡拦截时，微信开发者工具无法访问该 IP。
+- MinIO 图片地址也使用了同样的内网 IP，导致图片请求超时。
+
+### 解决（开发阶段）
+
+将小程序和 MinIO 都改为 `localhost`：
+
+1. `mini-app/.env.development`：
+
+   ```env
+   VITE_API_BASE_URL=http://localhost:3001
+   ```
+
+2. `server/.env`：
+
+   ```env
+   MINIO_PUBLIC_URL=http://localhost:9002
+   ```
+
+3. 如果数据库里已有旧的 LAN IP 图片地址，执行修复脚本：
+
+   ```bash
+   cd server
+   node scripts/fix-image-urls.js
+   ```
+
+4. 重启后端、重新编译小程序。
+
+> **注意**：真机调试时，微信 Runtime 里的 `localhost` 指向手机自身，无法访问开发电脑。真机预览前需把 `VITE_API_BASE_URL` 和 `MINIO_PUBLIC_URL` 改回开发电脑的当前 LAN IP。
+
+---
+
 ## 11. 更新记录
 
 | 日期 | 更新内容 |
@@ -1691,3 +2388,12 @@ node dist/src/main
 | 2026-07-08 | 新增「我的食记」独立页面 `pages/mine/food-logs.vue`，从个人中心进入，按时间轴展示用户食记 |
 | 2026-07-08 | 实现绿叶积分获取逻辑：发布食记 +10 分、首次收藏餐厅 +5 分、首次设置健康目标 +5 分；`FoodLogsService` / `FavoritesService` / `UsersService` 分别调用 `UsersService.addPoints` |
 | 2026-07-08 | 修复「我的食记」页面白屏显示 `pages/mine/food-logs.wxml`：uni-app 增量编译未重新生成新页面 WXML，清理 `dist/dev/mp-weixin` 后重新完整编译解决 |
+| 2026-07-08 | 完成成就勋章页：后端 `UsersService` 新增 `unlockAchievement` / `checkAndUnlockAchievements` / 返回全量成就解锁状态的 `getAchievements`；发布食记、收藏餐厅、设置健康目标时自动解锁对应成就；前端新增 `pages/mine/achievements.vue` 并注册到 `pages.json`；`mine.vue` 成就入口改为 `uni.navigateTo` 跳转 |
+| 2026-07-08 | 完成健康目标设置页：后端 `User` 模型新增 `dietaryPreferences`，`RestaurantsService` 实现基于用户饮食偏好的 `matchScore` 匹配度算法；前端新增 `pages/mine/health-goals.vue`，首页和餐厅详情页展示匹配度分数；`mine.vue` 展示饮食偏好摘要 |
+| 2026-07-08 | 完成食记详情页：后端 `FoodLogsController` 新增 `GET/PUT/DELETE /api/food-logs/:id`，`UsersService` 新增 `subtractPoints`；前端新增 `pages/mine/food-log-detail.vue`，支持查看详情、图片预览、编辑、删除、分享；我的食记列表点击进入详情页 |
+| 2026-07-09 | 修复食记编辑/删除后页面不刷新：`food-log-detail.vue` 使用乐观更新，`food-logs.vue` 增加 `onShow` 刷新；餐厅详情页新增「食记」区块，展示该店最近 5 条食记并支持点击进入详情；确认首页搜索筛选功能已完整实现 |
+| 2026-07-09 | 完成食记点赞互动：数据库新增 `Like` 模型与 `FoodLog.likeCount` 字段；后端新增 `POST/DELETE /api/food-logs/:id/like`；前端在食记详情页、我的食记列表、餐厅详情页食记列表展示点赞状态与数量；个人中心新增「我的获赞」卡片 |
+| 2026-07-09 | 验证食记点赞功能：后端重新构建并启动（`npm run build` + `npm run start:prod`），小程序重新编译并启动 dev 模式，API 级验证点赞/取消点赞/获赞统计/列表详情点赞状态均通过，Troubleshooting.md 补充 16.3 验证结果 |
+| 2026-07-09 | 补充无第二个用户时的点赞验证方案：可通过后端 API 直接模拟另一个 userId 点赞，或在微信开发者工具 Console 中临时切换 `hz_light_food_user_id` 来验证「我的获赞」和他人视角的点赞状态 |
+| 2026-07-10 | 修复 LAN IP 变化导致微信开发者工具请求超时：将 `mini-app/.env.development` 的 `VITE_API_BASE_URL` 和 `server/.env` 的 `MINIO_PUBLIC_URL` 改为 `localhost`；修复 `request.ts` 网络回退时重复拼接 query string 导致 400 Bad Request 的问题；新增 `server/scripts/fix-image-urls.js` 修复数据库中历史图片 URL |
+| 2026-07-10 | 补充全链路回归测试清单（首页 / 餐厅详情 / 食记发布 / 我的食记 / 点赞互动 / 收藏体系 / 个人中心），计划对核心功能做一轮完整回归 |

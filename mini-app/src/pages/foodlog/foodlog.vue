@@ -2,10 +2,15 @@
 import { ref, computed, onMounted } from 'vue'
 import { onLoad, onShow, onPullDownRefresh } from '@dcloudio/uni-app'
 import { getRestaurantList } from '@/api/restaurant'
-import { createFoodLog, getFoodLogs, uploadImage } from '@/api/food-log'
+import { createFoodLog, getFoodLogs, uploadImage, likeFoodLog, unlikeFoodLog } from '@/api/food-log'
 import { getUserId } from '@/utils/user'
+import { normalizeImageUrl, normalizeImageUrls } from '@/utils/image'
+import { showRewardToast } from '@/utils/reward'
+import LocalImage from '@/components/LocalImage.vue'
+import AchievementUnlockPopup from '@/components/AchievementUnlockPopup.vue'
 import { RATING_CONFIG } from '@/config'
 import type { Restaurant, FoodLog, FoodLogRating } from '@/types/restaurant'
+import type { UnlockedAchievementInfo } from '@/api/food-log'
 
 // ===== 状态 =====
 const restaurantList = ref<Restaurant[]>([])
@@ -20,6 +25,9 @@ const loadingRestaurants = ref(false)
 
 const foodLogs = ref<FoodLog[]>([])
 const loadingLogs = ref(false)
+
+// 待展示的成就解锁
+const pendingAchievements = ref<UnlockedAchievementInfo[]>([])
 
 const ratingList = computed(() => [
   { key: 'amazing' as FoodLogRating, ...RATING_CONFIG.amazing },
@@ -146,8 +154,8 @@ function removePhoto(index: number) {
 
 function previewPhoto(index: number) {
   uni.previewImage({
-    current: photos.value[index],
-    urls: photos.value,
+    current: normalizeImageUrl(photos.value[index]),
+    urls: normalizeImageUrls(photos.value),
   })
 }
 
@@ -176,7 +184,7 @@ async function submitFoodLog() {
 
   submitting.value = true
   try {
-    await createFoodLog({
+    const res = await createFoodLog({
       userId: getUserId(),
       restaurantId: selectedRestaurantId.value,
       photos: photos.value,
@@ -184,7 +192,11 @@ async function submitFoodLog() {
       diary: diary.value.trim(),
       calories: calories.value || undefined,
     })
-    uni.showToast({ title: '发布成功', icon: 'success' })
+    uni.showToast({ title: '发布成功', icon: 'success', duration: 1200 })
+    showRewardToast(res.reward)
+    if (res.reward?.unlockedAchievements?.length) {
+      pendingAchievements.value = [...res.reward.unlockedAchievements]
+    }
     resetForm()
     loadMyFoodLogs()
   } catch {
@@ -202,10 +214,35 @@ function formatRatingLabel(value: FoodLogRating) {
   return RATING_CONFIG[value]?.label || value
 }
 
+async function toggleLike(log: FoodLog) {
+  const userId = getUserId()
+  const logId = log.id
+  const originalLiked = log.isLiked
+  const originalCount = log.likeCount || 0
+
+  // 乐观更新
+  log.isLiked = !originalLiked
+  log.likeCount = originalLiked ? Math.max(0, originalCount - 1) : originalCount + 1
+
+  try {
+    if (originalLiked) {
+      await unlikeFoodLog(logId, userId)
+    } else {
+      await likeFoodLog(logId, userId)
+    }
+  } catch {
+    // 失败回滚
+    log.isLiked = originalLiked
+    log.likeCount = originalCount
+    uni.showToast({ title: '操作失败，请重试', icon: 'none' })
+  }
+}
+
 function formatDate(dateStr: string) {
   const date = new Date(dateStr)
   return `${date.getMonth() + 1}月${date.getDate()}日`
 }
+
 </script>
 
 <template>
@@ -218,9 +255,9 @@ function formatDate(dateStr: string) {
       <view class="form-item">
         <text class="form-label">选择餐厅</text>
         <view v-if="selectedRestaurant" class="selected-restaurant" @click="clearRestaurant">
-          <image
+          <LocalImage
             v-if="selectedRestaurant.cover"
-            class="selected-cover"
+            class-name="selected-cover"
             :src="selectedRestaurant.cover"
             mode="aspectFill"
           />
@@ -307,7 +344,7 @@ function formatDate(dateStr: string) {
             class="photo-item"
             @click="previewPhoto(index)"
           >
-            <image class="photo-image" :src="url" mode="aspectFill" />
+            <LocalImage class-name="photo-image" :src="url" mode="aspectFill" />
             <view class="photo-remove" @click.stop="removePhoto(index)">
               <up-icon name="close" size="12" color="#fff" />
             </view>
@@ -362,17 +399,31 @@ function formatDate(dateStr: string) {
           </view>
           <text class="log-diary">{{ log.diary }}</text>
           <view v-if="log.photos.length > 0" class="log-photos">
-            <image
+            <LocalImage
               v-for="(url, idx) in log.photos.slice(0, 3)"
               :key="idx"
-              class="log-photo"
+              class-name="log-photo"
               :src="url"
               mode="aspectFill"
             />
           </view>
+
+          <view class="log-meta">
+            <text class="log-date">{{ formatDate(log.createdAt) }}</text>
+            <view class="log-likes" @click.stop="toggleLike(log)">
+              <text class="like-icon">{{ log.isLiked ? '❤️' : '🤍' }}</text>
+              <text class="like-text" :class="{ liked: log.isLiked }">{{ log.likeCount || 0 }}</text>
+            </view>
+          </view>
         </view>
       </view>
     </view>
+
+    <!-- 成就解锁弹窗 -->
+    <AchievementUnlockPopup
+      :achievements="pendingAchievements"
+      @close="pendingAchievements = []"
+    />
   </view>
 </template>
 
@@ -672,5 +723,37 @@ function formatDate(dateStr: string) {
   width: 160rpx;
   height: 160rpx;
   border-radius: 8rpx;
+}
+
+.log-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 16rpx;
+}
+
+.log-likes {
+  display: flex;
+  align-items: center;
+  gap: 6rpx;
+  padding: 8rpx 12rpx;
+  border-radius: 20rpx;
+}
+
+.log-likes:active {
+  background-color: #f0f0f0;
+}
+
+.like-icon {
+  font-size: 24rpx;
+}
+
+.like-text {
+  font-size: 22rpx;
+  color: #999;
+}
+
+.like-text.liked {
+  color: #ff6b6b;
 }
 </style>

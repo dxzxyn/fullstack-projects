@@ -3,8 +3,10 @@ import { ref, computed } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { getFavorites } from '@/api/favorite'
 import { getUserId } from '@/utils/user'
+import LocalImage from '@/components/LocalImage.vue'
 import { FAVORITE_CONFIG } from '@/config'
-import type { FavoriteRecord, FavoriteType } from '@/types/restaurant'
+import type { FavoriteRecord } from '@/api/favorite'
+import type { FavoriteType } from '@/types/restaurant'
 
 const loading = ref(true)
 const activeTab = ref<FavoriteType>('treasure')
@@ -87,9 +89,9 @@ const filteredFavorites = computed(() => {
           class="restaurant-card"
           @click="goToDetail(item.restaurantId)"
         >
-          <image
+          <LocalImage
             v-if="item.restaurant.cover"
-            class="card-cover"
+            class-name="card-cover"
             :src="item.restaurant.cover"
             mode="aspectFill"
           />

@@ -12,8 +12,8 @@ export function getRestaurantList(params: RestaurantQueryParams): Promise<Restau
 }
 
 /** 获取餐厅详情 */
-export function getRestaurantDetail(id: string): Promise<Restaurant> {
-  return get<Restaurant>(`/api/restaurants/${id}`)
+export function getRestaurantDetail(id: string, userId?: string): Promise<Restaurant> {
+  return get<Restaurant>(`/api/restaurants/${id}`, userId ? { userId } : undefined)
 }
 
 /** 获取每日轻食灵感推荐 */

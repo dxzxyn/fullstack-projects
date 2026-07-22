@@ -11,12 +11,8 @@ async function main() {
 
   const restaurants = data.restaurants || [];
 
-  // 种子数据全量重置：清空现有餐厅表后重新导入
-  // 注意：生产环境请勿使用 deleteMany，应使用 upsert 或迁移策略
-  await prisma.restaurant.deleteMany({});
-  console.log('已清空旧餐厅数据，开始重新导入...');
-
-  console.log(`开始导入 ${restaurants.length} 家惠州种子餐厅数据...`);
+  // 使用 upsert 导入/更新餐厅数据，避免清空表导致关联的食记、收藏等数据丢失
+  console.log(`开始导入/更新 ${restaurants.length} 家惠州种子餐厅数据...`);
 
   for (const item of restaurants) {
     await prisma.restaurant.upsert({
@@ -68,6 +64,69 @@ async function main() {
   }
 
   console.log('种子数据导入完成 ✅');
+
+  // 初始化成就数据
+  const achievements = [
+    {
+      code: 'set_goal',
+      name: '健康起步',
+      description: '完成首次健康目标设置',
+      icon: '🎯',
+      condition: '设置每日卡路里目标',
+    },
+    {
+      code: 'first_favorite',
+      name: '收藏初体验',
+      description: '收藏第一家轻食店',
+      icon: '⭐',
+      condition: '收藏 1 家餐厅',
+    },
+    {
+      code: 'favorite_10',
+      name: '收藏达人',
+      description: '累计收藏 10 家轻食店',
+      icon: '🏆',
+      condition: '收藏 10 家餐厅',
+    },
+    {
+      code: 'first_food_log',
+      name: '食记新手',
+      description: '发布第一条食记',
+      icon: '📝',
+      condition: '发布 1 条食记',
+    },
+    {
+      code: 'food_log_5',
+      name: '食记达人',
+      description: '累计发布 5 条食记',
+      icon: '📸',
+      condition: '发布 5 条食记',
+    },
+    {
+      code: 'receive_like_10',
+      name: '小有名气',
+      description: '累计收到 10 个赞',
+      icon: '🔥',
+      condition: '收到 10 个赞',
+    },
+    {
+      code: 'receive_like_50',
+      name: '人气食家',
+      description: '累计收到 50 个赞',
+      icon: '💎',
+      condition: '收到 50 个赞',
+    },
+  ];
+
+  for (const item of achievements) {
+    await prisma.achievement.upsert({
+      where: { code: item.code },
+      update: item,
+      create: item,
+    });
+  }
+
+  console.log('成就数据初始化完成 ✅');
 }
 
 main()

@@ -33,11 +33,29 @@ export class RestaurantsService {
     return degrees * (Math.PI / 180);
   }
 
+  /**
+   * 计算餐厅与用户的匹配度分数（0-100）
+   */
+  private calculateMatchScore(
+    preferences: string[],
+    restaurantTags: string[],
+    healthScore: number,
+  ): number {
+    if (!preferences || preferences.length === 0) {
+      // 用户未设置偏好时，基于健康分给出一个基础匹配度
+      return Math.min(100, Math.round(60 + healthScore * 0.4));
+    }
+
+    const matched = preferences.filter((p) => restaurantTags.includes(p)).length;
+    return Math.min(100, Math.round(60 + matched * 20));
+  }
+
   async findAll(query: RestaurantQueryDto) {
     const {
       page = 1,
       pageSize = 10,
       keyword,
+      userId,
       district,
       type,
       tags,
@@ -48,6 +66,15 @@ export class RestaurantsService {
       sortBy = 'createdAt',
       sortOrder = 'desc',
     } = query;
+
+    let userPreferences: string[] = [];
+    if (userId) {
+      const user = await this.prisma.user.findUnique({
+        where: { id: userId },
+        select: { dietaryPreferences: true },
+      });
+      userPreferences = user?.dietaryPreferences || [];
+    }
 
     const where: Prisma.RestaurantWhereInput = {};
 
@@ -105,6 +132,11 @@ export class RestaurantsService {
                   this.haversineDistance(lat, lng, item.lat, item.lng).toFixed(2),
                 )
               : null,
+          matchScore: this.calculateMatchScore(
+            userPreferences,
+            item.tags || [],
+            item.healthScore,
+          ),
         }))
         .sort((a, b) => {
           // 没有坐标的排在最后
@@ -149,6 +181,11 @@ export class RestaurantsService {
                 this.haversineDistance(lat, lng, item.lat, item.lng).toFixed(2),
               )
             : null,
+        matchScore: this.calculateMatchScore(
+          userPreferences,
+          item.tags || [],
+          item.healthScore,
+        ),
       }));
     }
 
@@ -163,7 +200,7 @@ export class RestaurantsService {
     };
   }
 
-  async findOne(id: string) {
+  async findOne(id: string, userId?: string) {
     const restaurant = await this.prisma.restaurant.findUnique({
       where: { id },
     });
@@ -172,7 +209,23 @@ export class RestaurantsService {
       throw new NotFoundException(`Restaurant with id ${id} not found`);
     }
 
-    return restaurant;
+    let userPreferences: string[] = [];
+    if (userId) {
+      const user = await this.prisma.user.findUnique({
+        where: { id: userId },
+        select: { dietaryPreferences: true },
+      });
+      userPreferences = user?.dietaryPreferences || [];
+    }
+
+    return {
+      ...restaurant,
+      matchScore: this.calculateMatchScore(
+        userPreferences,
+        restaurant.tags || [],
+        restaurant.healthScore,
+      ),
+    };
   }
 
   /**

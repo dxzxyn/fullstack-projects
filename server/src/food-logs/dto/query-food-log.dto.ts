@@ -11,6 +11,10 @@ export class QueryFoodLogDto {
   restaurantId?: string
 
   @IsOptional()
+  @IsString()
+  currentUserId?: string // 当前登录用户，用于判断点赞状态
+
+  @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(1)

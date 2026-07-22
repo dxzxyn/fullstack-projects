@@ -1,17 +1,33 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
-import { getUserId } from '@/utils/user'
+import { getUserId, isLoggedIn, ensureWeappLogin, getUserInfo } from '@/utils/user'
+import { useUserStore } from '@/store'
+import LocalImage from '@/components/LocalImage.vue'
 import { getUserProfile, updateUserProfile } from '@/api/user'
+import { uploadImage } from '@/api/upload'
+import { getCheckInStatus, checkInToday, resetTodayCheckIn, type CheckInStatus, type UnlockedAchievementInfo } from '@/api/check-in'
 import type { UserProfile } from '@/api/user'
+import AchievementUnlockPopup from '@/components/AchievementUnlockPopup.vue'
 
-const userId = getUserId()
+const userStore = useUserStore()
+const userId = computed(() => getUserId())
+const loggedIn = computed(() => isLoggedIn())
+const userInfo = computed(() => getUserInfo())
 const profile = ref<UserProfile | null>(null)
+const loginLoading = ref(false)
 const loading = ref(false)
+const uploadingAvatar = ref(false)
 const editingNickname = ref(false)
 const nicknameInput = ref('')
 const editingGoal = ref(false)
-const goalInput = ref('')
+const goalInput = ref('1500')
+const checkInStatus = ref<CheckInStatus | null>(null)
+const checkInLoading = ref(false)
+const pendingAchievements = ref<UnlockedAchievementInfo[]>([])
+
+// 是否为开发环境
+const isDev = computed(() => process.env.NODE_ENV === 'development')
 
 // 卡路里进度
 const calorieProgress = computed(() => {
@@ -30,14 +46,109 @@ const calorieStatus = computed(() => {
   return `已超出目标 ${current - goal} kcal`
 })
 
+const displayNickname = computed(() => {
+  return profile.value?.nickname || userInfo.value?.nickname || '轻食探索家'
+})
+
+const displayAvatar = computed(() => {
+  return profile.value?.avatar || userInfo.value?.avatar || ''
+})
+
+const missingProfile = computed(() => {
+  return !displayNickname.value || displayNickname.value === '轻食探索家' || !displayAvatar.value
+})
+
+function isWechatAvatarUrl(url?: string): boolean {
+  if (!url) return false
+  return url.includes('thirdwx.qlogo.cn') || url.includes('wx.qlogo.cn')
+}
+
 async function loadProfile() {
+  if (!loggedIn.value) {
+    profile.value = null
+    return
+  }
   loading.value = true
   try {
-    profile.value = await getUserProfile(userId)
+    profile.value = await getUserProfile(userId.value)
+    await loadCheckInStatus()
   } catch (error: any) {
     uni.showToast({ title: error.message || '加载失败', icon: 'none' })
   } finally {
     loading.value = false
+  }
+}
+
+async function loadCheckInStatus() {
+  if (!loggedIn.value) {
+    checkInStatus.value = null
+    return
+  }
+  try {
+    checkInStatus.value = await getCheckInStatus(userId.value)
+  } catch (error: any) {
+    console.error('加载打卡状态失败', error)
+  }
+}
+
+async function handleCheckIn() {
+  if (!loggedIn.value) {
+    uni.showToast({ title: '请先登录', icon: 'none' })
+    return
+  }
+  if (checkInStatus.value?.checkedInToday) {
+    uni.showToast({ title: '今日已打卡', icon: 'none' })
+    return
+  }
+  if (checkInLoading.value) return
+
+  checkInLoading.value = true
+  try {
+    const result = await checkInToday(userId.value)
+    checkInStatus.value = {
+      checkedInToday: result.checkedInToday,
+      consecutiveDays: result.consecutiveDays,
+      totalDays: result.totalDays,
+      todayPoints: result.reward.points,
+    }
+    await loadProfile()
+
+    const points = result.reward.points
+    const achievements = result.reward.unlockedAchievements || []
+    if (achievements.length > 0) {
+      pendingAchievements.value = [...achievements]
+      uni.showToast({
+        title: `打卡成功！+${points} 积分`,
+        icon: 'none',
+        duration: 1500,
+      })
+    } else if (points > 0) {
+      uni.showToast({
+        title: `打卡成功！绿叶积分 +${points}`,
+        icon: 'none',
+        duration: 1500,
+      })
+    } else {
+      uni.showToast({ title: '打卡成功', icon: 'success' })
+    }
+  } catch (error: any) {
+    uni.showToast({ title: error.message || '打卡失败', icon: 'none' })
+  } finally {
+    checkInLoading.value = false
+  }
+}
+
+async function handleLogin() {
+  if (loginLoading.value) return
+  loginLoading.value = true
+  try {
+    await ensureWeappLogin(true)
+    await loadProfile()
+    uni.showToast({ title: '登录成功', icon: 'success' })
+  } catch (error: any) {
+    uni.showToast({ title: error.message || '登录失败', icon: 'none' })
+  } finally {
+    loginLoading.value = false
   }
 }
 
@@ -54,7 +165,7 @@ async function saveNickname() {
     return
   }
   try {
-    await updateUserProfile(userId, { nickname: value })
+    await updateUserProfile(userId.value, { nickname: value })
     await loadProfile()
     editingNickname.value = false
     uni.showToast({ title: '保存成功', icon: 'success' })
@@ -65,7 +176,9 @@ async function saveNickname() {
 
 function startEditGoal() {
   if (!profile.value) return
-  goalInput.value = String(profile.value.dailyCalorieGoal || 1500)
+  const raw = profile.value.dailyCalorieGoal
+  const num = typeof raw === 'number' && !Number.isNaN(raw) ? raw : 1500
+  goalInput.value = String(num)
   editingGoal.value = true
 }
 
@@ -76,13 +189,17 @@ async function saveGoal() {
     return
   }
   try {
-    await updateUserProfile(userId, { dailyCalorieGoal: value })
+    await updateUserProfile(userId.value, { dailyCalorieGoal: value })
     await loadProfile()
     editingGoal.value = false
     uni.showToast({ title: '保存成功', icon: 'success' })
   } catch (error: any) {
     uni.showToast({ title: error.message || '保存失败', icon: 'none' })
   }
+}
+
+function closeGoalPopup() {
+  editingGoal.value = false
 }
 
 function goToFavorites() {
@@ -94,13 +211,99 @@ function goToFoodLogs() {
 }
 
 function goToAchievements() {
-  // 后续实现成就页
-  uni.showToast({ title: '成就勋章页开发中', icon: 'none' })
+  uni.navigateTo({ url: '/pages/mine/achievements' })
+}
+
+function goToLeaderboard() {
+  uni.navigateTo({ url: '/pages/mine/leaderboard' })
 }
 
 function goToHealthGoals() {
-  // 已集成在个人中心，可跳转至健康目标详情页
-  uni.showToast({ title: '健康目标页开发中', icon: 'none' })
+  uni.navigateTo({ url: '/pages/mine/health-goals' })
+}
+
+function goToSubmitShop() {
+  uni.navigateTo({ url: '/pages/submit/submit' })
+}
+
+function goToMySubmissions() {
+  uni.navigateTo({ url: '/pages/mine/my-submissions' })
+}
+
+function goToPointsDetail() {
+  uni.navigateTo({ url: '/pages/mine/points-detail' })
+}
+
+function goToPointsStore() {
+  uni.navigateTo({ url: '/pages/mine/points-store' })
+}
+
+function goToTasks() {
+  uni.navigateTo({ url: '/pages/mine/tasks' })
+}
+
+function formatDate(dateStr: string) {
+  const date = new Date(dateStr)
+  return `${date.getMonth() + 1}月${date.getDate()}日`
+}
+
+function onChooseAvatar(e?: any) {
+  // 优先处理微信头像选择（button open-type="chooseAvatar"）
+  const wechatAvatarUrl = e?.detail?.avatarUrl
+  if (wechatAvatarUrl && typeof wechatAvatarUrl === 'string') {
+    handleUploadAvatar(wechatAvatarUrl)
+    return
+  }
+
+  // 兜底：从相册/相机选择
+  uni.chooseImage({
+    count: 1,
+    sourceType: ['album', 'camera'],
+    success: (res) => {
+      const filePath = (res.tempFilePaths as string[])[0]
+      if (filePath) {
+        handleUploadAvatar(filePath)
+      }
+    },
+    fail: () => {
+      uni.showToast({ title: '选择图片失败', icon: 'none' })
+    },
+  })
+}
+
+async function handleUploadAvatar(filePath: string) {
+  uploadingAvatar.value = true
+  uni.showLoading({ title: '上传中...', mask: true })
+  try {
+    const { url } = await uploadImage(filePath, 'avatars')
+    await updateUserProfile(userId.value, { avatar: url })
+    await loadProfile()
+    uni.showToast({ title: '头像更新成功', icon: 'success' })
+  } catch (error: any) {
+    uni.showToast({ title: error.message || '头像上传失败', icon: 'none' })
+  } finally {
+    uploadingAvatar.value = false
+    uni.hideLoading()
+  }
+}
+
+async function handleResetCheckIn() {
+  if (!isDev.value) return
+  if (!loggedIn.value) {
+    uni.showToast({ title: '请先登录', icon: 'none' })
+    return
+  }
+  try {
+    const result = await resetTodayCheckIn(userId.value)
+    if (result.deleted) {
+      await loadProfile()
+      uni.showToast({ title: '已重置今日打卡', icon: 'success' })
+    } else {
+      uni.showToast({ title: '今日尚未打卡', icon: 'none' })
+    }
+  } catch (error: any) {
+    uni.showToast({ title: error.message || '重置失败', icon: 'none' })
+  }
 }
 
 onMounted(() => {
@@ -114,25 +317,62 @@ onShow(() => {
 
 <template>
   <view class="mine-page">
-    <!-- 用户信息卡片 -->
-    <view class="user-card">
-      <view class="avatar-wrap">
-        <image
-          v-if="profile?.avatar"
-          class="avatar"
-          :src="profile.avatar"
-          mode="aspectFill"
-        />
-        <view v-else class="avatar-placeholder">
-          <text class="avatar-emoji">🥗</text>
-        </view>
+    <!-- 未登录提示 -->
+    <view v-if="!loggedIn" class="user-card login-card">
+      <view class="avatar-placeholder">
+        <image class="avatar-default" src="/static/avatar-default.png" mode="aspectFill" />
       </view>
       <view class="user-info">
+        <text class="nickname">轻食探索家</text>
+        <text class="login-tip">登录后可同步收藏、食记与积分</text>
+      </view>
+      <button class="login-btn-small" :loading="loginLoading" :disabled="loginLoading" @click="handleLogin">
+        {{ loginLoading ? '登录中...' : '微信登录' }}
+      </button>
+    </view>
+
+    <!-- 用户信息卡片 -->
+    <view v-else class="user-card">
+      <!-- 微信头像选择：必须使用 button open-type="chooseAvatar" -->
+      <button
+        class="avatar-btn"
+        open-type="chooseAvatar"
+        @chooseavatar="onChooseAvatar"
+      >
+        <view class="avatar-wrap">
+          <!-- 微信 CDN 头像直接用原生 image，其他图片（MinIO）用 LocalImage 下载到本地显示 -->
+          <image
+            v-if="displayAvatar && isWechatAvatarUrl(displayAvatar)"
+            class="avatar"
+            :src="displayAvatar"
+            mode="aspectFill"
+          />
+          <LocalImage
+            v-else-if="displayAvatar"
+            class-name="avatar"
+            :src="displayAvatar"
+            mode="aspectFill"
+          />
+          <view v-else class="avatar-placeholder">
+            <image class="avatar-default" src="/static/avatar-default.png" mode="aspectFill" />
+          </view>
+          <view v-if="uploadingAvatar" class="avatar-loading">
+            <text class="loading-text">上传中</text>
+          </view>
+        </view>
+      </button>
+      <view class="user-info">
         <view class="nickname-row" @click="startEditNickname">
-          <text class="nickname">{{ profile?.nickname || '轻食探索家' }}</text>
+          <text class="nickname">{{ displayNickname }}</text>
           <up-icon name="edit-pen" size="14" color="#999" />
         </view>
         <text class="user-id">ID: {{ userId }}</text>
+        <text
+          v-if="missingProfile"
+          class="sync-profile-tip"
+        >
+          点击头像设置头像，点击昵称设置昵称
+        </text>
       </view>
     </view>
 
@@ -143,30 +383,71 @@ onShow(() => {
         <input
           v-model="nicknameInput"
           class="edit-input"
-          placeholder="请输入昵称"
+          type="nickname"
+          placeholder="请输入昵称（可自动获取微信昵称）"
           maxlength="20"
         />
         <view class="edit-actions">
-          <button class="edit-btn cancel" @click="editingNickname = false">取消</button>
-          <button class="edit-btn confirm" @click="saveNickname">保存</button>
+          <view class="edit-btn cancel" @click.stop="editingNickname = false">
+            <text>取消</text>
+          </view>
+          <view class="edit-btn confirm" @click.stop="saveNickname">
+            <text>保存</text>
+          </view>
         </view>
       </view>
     </view>
 
     <!-- 编辑目标弹窗 -->
-    <view v-if="editingGoal" class="edit-mask" @click="editingGoal = false">
+    <view v-if="editingGoal" class="edit-mask" @click="closeGoalPopup">
       <view class="edit-box" @click.stop>
         <text class="edit-title">设置每日卡路里目标</text>
         <input
           v-model="goalInput"
           class="edit-input"
-          type="number"
+          type="digit"
           placeholder="例如 1500"
         />
         <view class="edit-actions">
-          <button class="edit-btn cancel" @click="editingGoal = false">取消</button>
-          <button class="edit-btn confirm" @click="saveGoal">保存</button>
+          <view class="edit-btn cancel" @click.stop="closeGoalPopup">
+            <text>取消</text>
+          </view>
+          <view class="edit-btn confirm" @click.stop="saveGoal">
+            <text>保存</text>
+          </view>
         </view>
+      </view>
+    </view>
+
+    <!-- 每日打卡 -->
+    <view v-if="loggedIn" class="check-in-card" @click="handleCheckIn">
+      <view class="check-in-main">
+        <view class="check-in-icon">🌿</view>
+        <view class="check-in-info">
+          <view class="check-in-title-row">
+            <text class="check-in-title">
+              {{ checkInStatus?.checkedInToday ? '今日已打卡' : '每日轻食打卡' }}
+            </text>
+            <text
+              v-if="isDev && checkInStatus?.checkedInToday"
+              class="check-in-reset"
+              @click.stop="handleResetCheckIn"
+            >
+              重置
+            </text>
+          </view>
+          <text class="check-in-subtitle">
+            {{ checkInStatus ? `连续 ${checkInStatus.consecutiveDays} 天 · 累计 ${checkInStatus.totalDays} 天` : '加载中...' }}
+          </text>
+        </view>
+      </view>
+      <view
+        class="check-in-btn"
+        :class="{ checked: checkInStatus?.checkedInToday }"
+      >
+        <text>
+          {{ checkInStatus?.checkedInToday ? '已打卡' : (checkInLoading ? '打卡中' : `+${checkInStatus?.todayPoints || 2} 积分`) }}
+        </text>
       </view>
     </view>
 
@@ -187,6 +468,48 @@ onShow(() => {
       <view class="stat-item" @click="goToAchievements">
         <text class="stat-num">{{ profile?.achievements.length || 0 }}</text>
         <text class="stat-label">成就勋章</text>
+      </view>
+    </view>
+
+    <!-- 我的获赞 -->
+    <view class="likes-card">
+      <view class="likes-icon">❤️</view>
+      <view class="likes-info">
+        <text class="likes-num">{{ profile?.stats.receivedLikes || 0 }}</text>
+        <text class="likes-label">我的获赞</text>
+      </view>
+      <text class="likes-desc">每一颗心都是对你健康态度的肯定</text>
+    </view>
+
+    <!-- 绿叶积分 -->
+    <view class="points-card" @click="goToPointsDetail">
+      <view class="points-header">
+        <view class="points-main">
+          <text class="points-total">{{ profile?.stats.totalPoints || 0 }}</text>
+          <text class="points-label">绿叶积分</text>
+        </view>
+        <view class="points-more">
+          <text class="points-desc">查看全部</text>
+          <up-icon name="arrow-right" size="12" color="#81c784" />
+        </view>
+      </view>
+      <view v-if="profile?.recentPoints?.length" class="points-list">
+        <view
+          v-for="record in profile.recentPoints.slice(0, 3)"
+          :key="record.id"
+          class="points-item"
+        >
+          <text class="points-action">{{ record.description || record.action }}</text>
+          <view class="points-right">
+            <text class="points-value" :class="{ minus: record.points < 0 }">
+              {{ record.points > 0 ? '+' : '' }}{{ record.points }}
+            </text>
+            <text class="points-date">{{ formatDate(record.createdAt) }}</text>
+          </view>
+        </view>
+      </view>
+      <view v-else class="points-empty">
+        <text>还没有积分记录，快去发布食记或收藏店铺吧 🌿</text>
       </view>
     </view>
 
@@ -213,6 +536,23 @@ onShow(() => {
           <text class="current-calorie">{{ profile?.stats.todayCalories || 0 }} kcal</text>
           <text class="calorie-status">{{ calorieStatus }}</text>
         </view>
+
+        <!-- 饮食偏好摘要 -->
+        <view class="preference-summary" @click="goToHealthGoals">
+          <view v-if="profile?.dietaryPreferences?.length" class="preference-tags">
+            <text
+              v-for="tag in profile.dietaryPreferences.slice(0, 3)"
+              :key="tag"
+              class="preference-tag"
+            >
+              {{ tag }}
+            </text>
+            <text v-if="profile.dietaryPreferences.length > 3" class="preference-more">
+              +{{ profile.dietaryPreferences.length - 3 }}
+            </text>
+          </view>
+          <text v-else class="preference-empty">还没有设置饮食偏好，点击设置 🎯</text>
+        </view>
       </view>
     </view>
 
@@ -234,6 +574,14 @@ onShow(() => {
         </view>
         <up-icon name="arrow-right" size="14" color="#ccc" />
       </view>
+      <view class="menu-item" @click="goToPointsStore">
+        <view class="menu-icon" style="background-color: #E8F5E9;">🌿</view>
+        <view class="menu-content">
+          <text class="menu-title">积分商城</text>
+          <text class="menu-desc">用绿叶积分兑换好礼</text>
+        </view>
+        <up-icon name="arrow-right" size="14" color="#ccc" />
+      </view>
       <view class="menu-item" @click="goToAchievements">
         <view class="menu-icon" style="background-color: #F3E5F5;">🏅</view>
         <view class="menu-content">
@@ -242,11 +590,43 @@ onShow(() => {
         </view>
         <up-icon name="arrow-right" size="14" color="#ccc" />
       </view>
+      <view class="menu-item" @click="goToTasks">
+        <view class="menu-icon" style="background-color: #F1F8E9;">📋</view>
+        <view class="menu-content">
+          <text class="menu-title">积分任务</text>
+          <text class="menu-desc">完成任务赚取积分</text>
+        </view>
+        <up-icon name="arrow-right" size="14" color="#ccc" />
+      </view>
+      <view class="menu-item" @click="goToLeaderboard">
+        <view class="menu-icon" style="background-color: #FFF8E1;">🏆</view>
+        <view class="menu-content">
+          <text class="menu-title">排行榜</text>
+          <text class="menu-desc">看看谁是惠州轻食达人</text>
+        </view>
+        <up-icon name="arrow-right" size="14" color="#ccc" />
+      </view>
       <view class="menu-item" @click="goToHealthGoals">
         <view class="menu-icon" style="background-color: #E8F5E9;">🎯</view>
         <view class="menu-content">
           <text class="menu-title">健康目标</text>
           <text class="menu-desc">管理饮食偏好与卡路里</text>
+        </view>
+        <up-icon name="arrow-right" size="14" color="#ccc" />
+      </view>
+      <view class="menu-item" @click="goToSubmitShop">
+        <view class="menu-icon" style="background-color: #FFF8E1;">🏙️</view>
+        <view class="menu-content">
+          <text class="menu-title">提交新店</text>
+          <text class="menu-desc">审核通过得 20 积分</text>
+        </view>
+        <up-icon name="arrow-right" size="14" color="#ccc" />
+      </view>
+      <view class="menu-item" @click="goToMySubmissions">
+        <view class="menu-icon" style="background-color: #E0F7FA;">📋</view>
+        <view class="menu-content">
+          <text class="menu-title">我的提交</text>
+          <text class="menu-desc">查看审核进度</text>
         </view>
         <up-icon name="arrow-right" size="14" color="#ccc" />
       </view>
@@ -276,6 +656,12 @@ onShow(() => {
     <view class="footer-tip">
       <text>探索健康轻食，从每一餐开始 🌿</text>
     </view>
+
+    <!-- 成就解锁弹窗 -->
+    <AchievementUnlockPopup
+      :achievements="pendingAchievements"
+      @close="pendingAchievements = []"
+    />
   </view>
 </template>
 
@@ -289,34 +675,195 @@ onShow(() => {
 .user-card {
   display: flex;
   align-items: center;
+  min-height: 216rpx;
   padding: 48rpx 32rpx;
   background: linear-gradient(135deg, #e8f5e9 0%, #c8e6c9 100%);
+  box-sizing: border-box;
 }
 
-.avatar-wrap {
-  margin-right: 28rpx;
+.user-card.login-card {
+  justify-content: space-between;
+  gap: 24rpx;
 }
 
-.avatar {
-  width: 120rpx;
-  height: 120rpx;
-  border-radius: 60rpx;
-  border: 4rpx solid #ffffff;
+.login-tip {
+  display: block;
+  margin-top: 12rpx;
+  font-size: 22rpx;
+  color: #689f38;
 }
 
-.avatar-placeholder {
-  width: 120rpx;
-  height: 120rpx;
-  border-radius: 60rpx;
+.sync-profile-tip {
+  display: inline-block;
+  margin-top: 12rpx;
+  font-size: 22rpx;
+  color: #4caf50;
+  text-decoration: underline;
+}
+
+.login-btn-small {
+  flex-shrink: 0;
+  height: 64rpx;
+  line-height: 64rpx;
+  padding: 0 32rpx;
+  background-color: #4caf50;
+  color: #ffffff;
+  font-size: 26rpx;
+  border-radius: 32rpx;
+  border: none;
+}
+
+.login-btn-small::after {
+  border: none;
+}
+
+.login-btn-small[disabled] {
+  background-color: #a5d6a7;
+}
+
+.check-in-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 24rpx 24rpx;
+  padding: 28rpx 32rpx;
+  background: linear-gradient(135deg, #e8f5e9 0%, #c8e6c9 100%);
+  border-radius: 24rpx;
+}
+
+.check-in-main {
+  display: flex;
+  align-items: center;
+}
+
+.check-in-icon {
+  width: 80rpx;
+  height: 80rpx;
+  border-radius: 40rpx;
   background-color: #ffffff;
   display: flex;
   align-items: center;
   justify-content: center;
+  font-size: 40rpx;
+  margin-right: 24rpx;
+  box-shadow: 0 4rpx 12rpx rgba(0, 0, 0, 0.06);
+}
+
+.check-in-info {
+  display: flex;
+  flex-direction: column;
+}
+
+.check-in-title-row {
+  display: flex;
+  align-items: center;
+}
+
+.check-in-title {
+  font-size: 30rpx;
+  font-weight: 600;
+  color: #2e7d32;
+}
+
+.check-in-reset {
+  margin-left: 16rpx;
+  padding: 2rpx 12rpx;
+  font-size: 20rpx;
+  color: #ffffff;
+  background-color: #ff9800;
+  border-radius: 12rpx;
+}
+
+.check-in-subtitle {
+  margin-top: 8rpx;
+  font-size: 24rpx;
+  color: #689f38;
+}
+
+.check-in-btn {
+  flex-shrink: 0;
+  height: 56rpx;
+  line-height: 56rpx;
+  padding: 0 28rpx;
+  background-color: #4caf50;
+  color: #ffffff;
+  font-size: 24rpx;
+  border-radius: 28rpx;
+}
+
+.check-in-btn.checked {
+  background-color: #a5d6a7;
+}
+
+.avatar-btn {
+  position: relative;
+  width: 120rpx;
+  height: 120rpx;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: none;
+  line-height: 1;
+  border-radius: 50%;
+  overflow: hidden;
+}
+
+.avatar-btn::after {
+  border: none;
+}
+
+.avatar-wrap {
+  position: relative;
+  width: 120rpx;
+  height: 120rpx;
+  border-radius: 50%;
+  overflow: hidden;
+  margin-right: 28rpx;
   border: 4rpx solid #ffffff;
+  box-sizing: border-box;
+  background-color: #ffffff;
+}
+
+.avatar {
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  display: block;
+}
+
+.avatar-placeholder {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: #ffffff;
 }
 
 .avatar-emoji {
   font-size: 60rpx;
+}
+
+.avatar-default {
+  width: 80rpx;
+  height: 80rpx;
+}
+
+.avatar-loading {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background-color: rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.loading-text {
+  font-size: 22rpx;
+  color: #ffffff;
 }
 
 .user-info {
@@ -392,10 +939,11 @@ onShow(() => {
 .edit-btn {
   flex: 1;
   height: 76rpx;
-  line-height: 76rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   font-size: 28rpx;
   border-radius: 12rpx;
-  border: none;
 }
 
 .edit-btn.cancel {
@@ -440,6 +988,137 @@ onShow(() => {
   margin-top: 8rpx;
   font-size: 24rpx;
   color: #999;
+}
+
+.likes-card {
+  display: flex;
+  align-items: center;
+  margin: 0 24rpx 24rpx;
+  padding: 28rpx 32rpx;
+  background: linear-gradient(135deg, #fff5f5 0%, #ffebee 100%);
+  border-radius: 20rpx;
+  box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.04);
+}
+
+.likes-icon {
+  font-size: 48rpx;
+  margin-right: 20rpx;
+}
+
+.likes-info {
+  display: flex;
+  flex-direction: column;
+  margin-right: 24rpx;
+}
+
+.likes-num {
+  font-size: 40rpx;
+  font-weight: 700;
+  color: #e53935;
+}
+
+.likes-label {
+  font-size: 24rpx;
+  color: #ef5350;
+}
+
+.likes-desc {
+  flex: 1;
+  font-size: 24rpx;
+  color: #ef9a9a;
+  text-align: right;
+}
+
+.points-card {
+  margin: 0 24rpx 24rpx;
+  padding: 32rpx;
+  background: linear-gradient(135deg, #e8f5e9 0%, #c8e6c9 100%);
+  border-radius: 20rpx;
+  box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.04);
+}
+
+.points-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 24rpx;
+}
+
+.points-main {
+  display: flex;
+  align-items: baseline;
+  gap: 12rpx;
+}
+
+.points-total {
+  font-size: 48rpx;
+  font-weight: 700;
+  color: #2e7d32;
+  line-height: 1;
+}
+
+.points-label {
+  font-size: 26rpx;
+  color: #689f38;
+}
+
+.points-desc {
+  font-size: 22rpx;
+  color: #81c784;
+}
+
+.points-more {
+  display: flex;
+  align-items: center;
+  gap: 6rpx;
+}
+
+.points-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+  padding-top: 24rpx;
+  border-top: 1rpx solid rgba(255, 255, 255, 0.4);
+}
+
+.points-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.points-action {
+  flex: 1;
+  font-size: 26rpx;
+  color: #33691e;
+}
+
+.points-right {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+}
+
+.points-value {
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #4caf50;
+}
+
+.points-value.minus {
+  color: #e53935;
+}
+
+.points-date {
+  font-size: 22rpx;
+  color: #81c784;
+}
+
+.points-empty {
+  padding-top: 24rpx;
+  border-top: 1rpx solid rgba(255, 255, 255, 0.4);
+  font-size: 24rpx;
+  color: #689f38;
 }
 
 .calorie-card {
@@ -501,6 +1180,40 @@ onShow(() => {
 }
 
 .calorie-status {
+  font-size: 24rpx;
+  color: #999;
+}
+
+.preference-summary {
+  margin-top: 20rpx;
+  padding-top: 20rpx;
+  border-top: 1rpx solid #f5f5f5;
+}
+
+.preference-tags {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12rpx;
+}
+
+.preference-tag {
+  padding: 6rpx 16rpx;
+  border-radius: 20rpx;
+  font-size: 22rpx;
+  color: #4caf50;
+  background-color: #e8f5e9;
+}
+
+.preference-more {
+  padding: 6rpx 12rpx;
+  border-radius: 20rpx;
+  font-size: 22rpx;
+  color: #999;
+  background-color: #f5f5f5;
+}
+
+.preference-empty {
   font-size: 24rpx;
   color: #999;
 }

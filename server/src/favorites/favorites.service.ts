@@ -4,6 +4,13 @@ import { UsersService } from '../users/users.service'
 import { CreateFavoriteDto, FavoriteType } from './dto/create-favorite.dto'
 import { FavoriteQueryDto } from './dto/favorite-query.dto'
 
+export interface UnlockedAchievementInfo {
+  code: string
+  name: string
+  description: string
+  icon: string
+}
+
 @Injectable()
 export class FavoritesService {
   constructor(
@@ -56,7 +63,34 @@ export class FavoritesService {
       )
     }
 
-    return favorite
+    // 解锁收藏相关成就
+    const newAchievementCodes = await this.usersService.checkAndUnlockAchievements(dto.userId)
+
+    // 查询本次新解锁成就的完整信息
+    const unlockedAchievements: UnlockedAchievementInfo[] =
+      newAchievementCodes.length > 0
+        ? await this.prisma.achievement
+            .findMany({
+              where: { code: { in: newAchievementCodes } },
+              select: { code: true, name: true, description: true, icon: true },
+            })
+            .then((list) =>
+              list.map((item) => ({
+                code: item.code,
+                name: item.name,
+                description: item.description,
+                icon: item.icon || '🏅',
+              })),
+            )
+        : []
+
+    return {
+      favorite,
+      reward: {
+        points: existing ? 0 : 5,
+        unlockedAchievements,
+      },
+    }
   }
 
   async findAll(query: FavoriteQueryDto) {

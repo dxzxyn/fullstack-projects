@@ -32,9 +32,82 @@
       }
     },
     {
+      "path": "pages/login/login",
+      "style": {
+        "navigationBarTitleText": "微信登录"
+      }
+    },
+    {
       "path": "pages/mine/food-logs",
       "style": {
         "navigationBarTitleText": "我的食记"
+      }
+    },
+    {
+      "path": "pages/mine/achievements",
+      "style": {
+        "navigationBarTitleText": "成就勋章",
+        "enablePullDownRefresh": true
+      }
+    },
+    {
+      "path": "pages/mine/health-goals",
+      "style": {
+        "navigationBarTitleText": "健康目标"
+      }
+    },
+    {
+      "path": "pages/mine/points-detail",
+      "style": {
+        "navigationBarTitleText": "积分明细",
+        "enablePullDownRefresh": true,
+        "onReachBottomDistance": 80
+      }
+    },
+    {
+      "path": "pages/mine/points-store",
+      "style": {
+        "navigationBarTitleText": "绿叶积分商城",
+        "enablePullDownRefresh": true
+      }
+    },
+    {
+      "path": "pages/mine/leaderboard",
+      "style": {
+        "navigationBarTitleText": "排行榜",
+        "enablePullDownRefresh": true
+      }
+    },
+    {
+      "path": "pages/mine/tasks",
+      "style": {
+        "navigationBarTitleText": "积分任务",
+        "enablePullDownRefresh": true
+      }
+    },
+    {
+      "path": "pages/mine/achievement-share",
+      "style": {
+        "navigationBarTitleText": "分享成就"
+      }
+    },
+    {
+      "path": "pages/mine/food-log-detail",
+      "style": {
+        "navigationBarTitleText": "食记详情"
+      }
+    },
+    {
+      "path": "pages/submit/submit",
+      "style": {
+        "navigationBarTitleText": "提交新店"
+      }
+    },
+    {
+      "path": "pages/mine/my-submissions",
+      "style": {
+        "navigationBarTitleText": "我的提交",
+        "enablePullDownRefresh": true
       }
     }
   ],

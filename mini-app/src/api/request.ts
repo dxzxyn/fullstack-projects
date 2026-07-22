@@ -100,7 +100,8 @@ function doRequest<T = any>(options: RequestOptions, retryCount = 0): Promise<T>
         if (shouldFallback) {
           const localUrl = fullUrl.replace(/^https?:\/\/[^/]+/, 'http://localhost:3001')
           console.warn(`[devtools 网络回退] LAN 请求失败，尝试本地地址：${localUrl}`)
-          doRequest<T>({ ...options, url: localUrl, showError: false }, retryCount + 1)
+          // localUrl 已包含完整 query string，不能再传 params，否则会造成重复参数
+          doRequest<T>({ ...options, url: localUrl, params: undefined, showError: false }, retryCount + 1)
             .then(resolve)
             .catch(() => {
               // 回退也失败，仍按原始错误提示，避免弹出两条 toast
@@ -162,4 +163,13 @@ export function del<T = any>(
   options?: Partial<RequestOptions>
 ): Promise<T> {
   return request<T>({ url, method: 'DELETE', data, ...options })
+}
+
+/** PATCH 请求 */
+export function patch<T = any>(
+  url: string,
+  data?: Record<string, any>,
+  options?: Partial<RequestOptions>
+): Promise<T> {
+  return request<T>({ url, method: 'PATCH', data, ...options })
 }

@@ -23,8 +23,25 @@ export interface FavoriteRecord {
   }
 }
 
+export interface UnlockedAchievementInfo {
+  code: string
+  name: string
+  description: string
+  icon: string
+}
+
+export interface FavoriteReward {
+  points: number
+  unlockedAchievements: UnlockedAchievementInfo[]
+}
+
+export interface AddFavoriteResult {
+  favorite: FavoriteRecord
+  reward: FavoriteReward
+}
+
 export function addFavorite(userId: string, restaurantId: string, type: FavoriteType) {
-  return request<FavoriteRecord>({
+  return request<AddFavoriteResult>({
     url: '/api/favorites',
     method: 'POST',
     data: { userId, restaurantId, type },

@@ -36,7 +36,8 @@ export class RestaurantsController {
 
   @Get(':id')
   @ApiOperation({ summary: '获取餐厅详情' })
-  findOne(@Param('id') id: string) {
-    return this.restaurantsService.findOne(id);
+  @ApiQuery({ name: 'userId', required: false, type: String, description: '用户ID，用于计算匹配度' })
+  findOne(@Param('id') id: string, @Query('userId') userId?: string) {
+    return this.restaurantsService.findOne(id, userId);
   }
 }
